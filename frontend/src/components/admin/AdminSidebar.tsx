@@ -26,6 +26,7 @@ import { useAdminDarkMode } from '../../contexts/AdminDarkModeContext';
 import { useFeatureFlags, type FeatureKey } from '../../contexts/FeatureFlagsContext';
 import { usePublicSettings } from '../../hooks/usePublicSettings';
 import { buildResourceUrl } from '../../utils/url';
+import { epixNavigation } from '../../epix/navigation';
 
 interface AdminSidebarProps {
   isOpen: boolean;
@@ -136,6 +137,10 @@ export const adminNavigation: NavItem[] = [
     permission: 'workflows.view',
     featureFlag: 'workflows',
   },
+  // Epix feature layer — bookings, packages, transactions, reviews, BTS,
+  // social, inbox, notifications, support, analytics. Epix-owned; see
+  // src/epix/navigation.ts.
+  ...epixNavigation,
 ];
 
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose, collapsed = false, onToggleCollapse }) => {

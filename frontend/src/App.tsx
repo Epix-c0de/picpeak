@@ -80,6 +80,28 @@ import {
 } from './pages/customer';
 import { CustomerAuthProvider } from './contexts/CustomerAuthContext';
 import { AdminLayout, AdminAuthWrapper } from './components/admin';
+// Epix feature layer — all routes live under /admin/epix/*.
+import {
+  BookingsPage,
+  PackagesPage,
+  ClientsPage,
+  TransactionsPage,
+  ReviewsPage,
+  BTSPage,
+  SocialPage,
+  InboxPage,
+  NotificationsPage,
+  SupportPage,
+  AnalyticsPage,
+  BrandingPage,
+  WatermarkPage,
+  ReceiptPage,
+  PaymentGatewayPage,
+  SMSCreditsPage,
+  USSDPage,
+  DeliveryPage,
+  SecurityPage,
+} from './epix';
 import { ClientsLayout } from './components/admin/ClientsLayout';
 import { AccountingLayout, AccountingIndex } from './components/admin/AccountingLayout';
 import { AccountingInboxPage } from './pages/admin/accounting/AccountingInboxPage';
@@ -351,6 +373,30 @@ function App() {
                         <Route path="workflows/approvals" element={<WorkflowApprovalsPage />} />
                         <Route path="workflows/:id" element={<WorkflowEditorPage />} />
                       </Route>
+
+                      {/* Epix feature layer — bookings, packages,
+                          transactions, reviews, BTS, social, inbox,
+                          notifications, support, analytics + settings.
+                          Epix-owned; see src/epix/. */}
+                      <Route path="epix/bookings" element={<BookingsPage />} />
+                      <Route path="epix/packages" element={<PackagesPage />} />
+                      <Route path="epix/clients" element={<ClientsPage />} />
+                      <Route path="epix/transactions" element={<TransactionsPage />} />
+                      <Route path="epix/reviews" element={<ReviewsPage />} />
+                      <Route path="epix/bts" element={<BTSPage />} />
+                      <Route path="epix/social" element={<SocialPage />} />
+                      <Route path="epix/inbox" element={<InboxPage />} />
+                      <Route path="epix/notifications" element={<NotificationsPage />} />
+                      <Route path="epix/support" element={<SupportPage />} />
+                      <Route path="epix/analytics" element={<AnalyticsPage />} />
+                      <Route path="epix/settings/branding" element={<BrandingPage />} />
+                      <Route path="epix/settings/watermark" element={<WatermarkPage />} />
+                      <Route path="epix/settings/receipt" element={<ReceiptPage />} />
+                      <Route path="epix/settings/payment" element={<PaymentGatewayPage />} />
+                      <Route path="epix/settings/sms-credits" element={<SMSCreditsPage />} />
+                      <Route path="epix/settings/ussd" element={<USSDPage />} />
+                      <Route path="epix/settings/delivery" element={<DeliveryPage />} />
+                      <Route path="epix/settings/security" element={<SecurityPage />} />
 
                       <Route path="settings" element={<SettingsPage />} />
                       <Route path="system-health" element={<SystemHealthPage />} />

@@ -586,6 +586,17 @@ app.use(['/api/admin', '/api/v1'], createLargeJsonBody({ limit: '50mb', fallback
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
+// Epix bridge (`src/ext/` — Epix-owned). Mounted here (after body parsing,
+// before the shared CSRF gate) because its primary client is a native app
+// whose fetch sends no Origin header; the bridge applies an equivalent
+// gate plus PICPEAK_BRIDGE_ALLOWED_ORIGINS for browser-mode dev. Register
+// never throws: a bridge misconfiguration must not take PicPeak down (S7).
+try {
+  require('./src/ext').register(app);
+} catch (err) {
+  console.warn(`[bridge] failed to register: ${err.message}`);
+}
+
 // Validate the origin independently of body length/content type.
 app.use('/api', require('./src/middleware/csrf'));
 
@@ -980,6 +991,12 @@ app.use('/api/admin/webhooks', require('./src/routes/adminWebhooks'));
 // Public v1 API for n8n / external integrations (#322). Mounted under
 // /api/v1; auth handled per-route via apiTokenAuth (Bearer tokens).
 app.use('/api/v1', require('./src/middleware/productUsage').productUsageApi, require('./src/routes/v1/events'));
+
+// Epix feature layer — bookings, packages, transactions, reviews, BTS,
+// social, inbox, notifications, support, analytics, settings. Epix-owned;
+// see src/epix/. Mounted after express.json + CSRF, before static serving.
+const { mountEpix } = require('./src/epix');
+mountEpix(app);
 
 // Swagger UI for the v1 API. Admin-gated since it lists endpoint shapes
 // that should not be enumerable to anonymous users (a common reduce-info-leak hardening).
