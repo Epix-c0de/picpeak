@@ -71,7 +71,8 @@ RUN mv /usr/share/nginx/html/index.html /usr/share/nginx/html/index.html.tpl
 
 # Runtime entrypoint that envsubsts the template and execs nginx
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh && \
+    chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Set permissions (nginx user already exists in nginx:alpine)
 RUN chown -R nginx:nginx /usr/share/nginx/html && \

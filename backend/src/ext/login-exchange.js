@@ -1,9 +1,9 @@
 /**
  * Inbound login exchange: Supabase JWT → PicPeak admin session.
  *
- * The admin-app and super-admin-dashboard authenticate against Supabase
- * (the identity system of record). To hand a photographer into PicPeak's
- * admin UI without a second password, the native apps call:
+ * The photographer app authenticates against Supabase (the shared identity
+ * system). To hand a photographer into PicPeak's dashboard without a second
+ * password, the frontend calls:
  *
  *   POST /api/ext/login-exchange   { access_token: "<supabase jwt>" }
  *
@@ -19,8 +19,8 @@
  *  - RS256 signature verified against Supabase's published JWKS — never a
  *    decoded-blind token, never a symmetric secret shared across systems.
  *    Node's crypto imports the JWK directly; no extra dependency.
- *  - Only `role in ('admin','super_admin')` profiles are exchangeable —
- *    a client token gets 403, not a customer session.
+ *  - Only `admin` profiles are exchangeable. Super-admins use their separate
+ *    dashboard, and a client token gets 403 rather than a photographer session.
  *  - Missing/invalid token → 401 with a generic message (no user probing).
  *  - Cookie flags/longevity come from setAdminAuthCookie exactly as a
  *    normal login would (rememberMe → 30d token + matching max-age).
@@ -36,6 +36,7 @@ const { createPublicKey } = require('crypto');
 const { db } = require('../database/db');
 const logger = require('../utils/logger');
 const { setAdminAuthCookie } = require('../utils/tokenUtils');
+const mfaService = require('../services/mfaService');
 
 const SUPABASE_URL = (process.env.PICPEAK_SUPABASE_URL || '').replace(/\/+$/, '');
 const SERVICE_ROLE_KEY = process.env.PICPEAK_SUPABASE_SERVICE_ROLE_KEY;
@@ -90,7 +91,7 @@ async function verifySupabaseToken(token) {
 async function findProfile(userId) {
   const url =
     `${SUPABASE_URL}/rest/v1/user_profiles?id=eq.${encodeURIComponent(userId)}` +
-    `&select=id,email,role`;
+    '&select=id,email,role';
   const res = await fetch(url, {
     headers: {
       apikey: SERVICE_ROLE_KEY,
@@ -107,9 +108,10 @@ async function findProfile(userId) {
  *
  * Body: { access_token: string }
  * 200:  { success: true, user: {...}, token } + Set-Cookie admin session
+ * 200:  { mfaRequired: true, mfaToken } when PicPeak MFA is enrolled
  * 400:  no access_token in body
  * 401:  invalid/expired/unverifiable token
- * 403:  valid token but not staff, or no matching PicPeak admin
+ * 403:  valid token but not a photographer, or no matching PicPeak account
  * 503:  bridge not configured
  */
 async function loginExchange(req, res) {
@@ -147,8 +149,8 @@ async function loginExchange(req, res) {
     logger.warn(`[bridge] login-exchange: profile lookup failed (${err.message})`);
     return res.status(502).json({ error: 'Could not verify account' });
   }
-  if (!profile || !['admin', 'super_admin'].includes(profile.role)) {
-    return res.status(403).json({ error: 'Admin access required' });
+  if (!profile || profile.role !== 'admin') {
+    return res.status(403).json({ error: 'Photographer access required' });
   }
 
   // 3. Resolve the local admin row by email — Supabase email is the join
@@ -162,11 +164,16 @@ async function loginExchange(req, res) {
   const admin = await db('admin_users')
     .leftJoin('roles', 'roles.id', 'admin_users.role_id')
     .whereRaw('LOWER(admin_users.email) = ?', [email])
+    .where('admin_users.is_active', true)
     .first(
       'admin_users.id',
       'admin_users.username',
-      'admin_users.type',
-      'roles.name as role_name'
+      'admin_users.email',
+      'admin_users.must_change_password',
+      'admin_users.is_active',
+      'admin_users.two_factor_enabled',
+      'roles.name as role_name',
+      'roles.display_name as role_display_name'
     );
 
   if (!admin) {
@@ -177,9 +184,37 @@ async function loginExchange(req, res) {
     return res.status(403).json({ error: 'No PicPeak admin account for this user' });
   }
 
+  // This is the photographer dashboard, not PicPeak's super-admin surface.
+  if (!admin.role_name || admin.role_name === 'super_admin') {
+    return res.status(403).json({ error: 'Photographer access required' });
+  }
+
+  const rememberMe = req.body?.remember_me === true;
+
+  // Preserve PicPeak's existing second-factor requirement when a local admin
+  // account has MFA enrolled. The existing MFA endpoint completes this token.
+  if (mfaService.isEnrolled(admin)) {
+    const mfaToken = jwt.sign({
+      id: admin.id,
+      username: admin.username,
+      type: 'mfa_pending',
+      loginId: email,
+      rememberMe
+    }, process.env.JWT_SECRET, {
+      expiresIn: '5m',
+      issuer: 'picpeak-auth'
+    });
+    return res.json({ mfaRequired: true, mfaToken });
+  }
+
+  const ipAddress = req.ip || req.connection?.remoteAddress || '';
+  await db('admin_users').where('id', admin.id).update({
+    last_login: new Date(),
+    last_login_ip: ipAddress
+  });
+
   // 4. Mint the exact session shape establishAdminSession produces
   //    (auth.js:75): same claims, rememberMe window, issuer and cookie.
-  const rememberMe = true;
   const minted = jwt.sign(
     {
       id: admin.id,
@@ -209,8 +244,13 @@ async function loginExchange(req, res) {
     user: {
       id: admin.id,
       username: admin.username,
+      email: admin.email,
+      mustChangePassword: !!admin.must_change_password,
       type: 'admin',
-      role: admin.role_name
+      role: {
+        name: admin.role_name,
+        displayName: admin.role_display_name
+      }
     }
   });
 }

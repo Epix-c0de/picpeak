@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { EpixPage, EpixStatCard } from '../components/EpixPage';
+import { EpixPage } from '../components/EpixPage';
 import { epixBookings } from '../lib/api';
-import { CalendarDays, Check, X, RotateCcw, Clock } from 'lucide-react';
+import { CalendarDays, Check, X, RotateCcw } from 'lucide-react';
 
 type Booking = {
   id: string;
@@ -77,7 +77,7 @@ const BookingsPage: React.FC = () => {
   useEffect(() => { loadBookings(); }, [loadBookings]);
   useEffect(() => { if (showCalendar) loadAvailability(); }, [showCalendar, loadAvailability]);
 
-  const updateStatus = async (id: string, status: string, clientId?: string) => {
+  const updateStatus = async (id: string, status: string) => {
     setActionLoading(id);
     try {
       await epixBookings.update(id, { status });
@@ -293,7 +293,7 @@ const BookingsPage: React.FC = () => {
                 <div className="flex flex-col gap-1.5 min-w-[110px]">
                   {(b.status === 'pending' || b.status === 'booked') && (
                     <button
-                      onClick={() => updateStatus(b.id, 'confirmed', b.clientId)}
+                      onClick={() => updateStatus(b.id, 'confirmed')}
                       disabled={actionLoading === b.id}
                       className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-900/50 disabled:opacity-50"
                     >
@@ -302,7 +302,7 @@ const BookingsPage: React.FC = () => {
                   )}
                   {b.status === 'confirmed' && (
                     <button
-                      onClick={() => updateStatus(b.id, 'completed', b.clientId)}
+                      onClick={() => updateStatus(b.id, 'completed')}
                       disabled={actionLoading === b.id}
                       className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 disabled:opacity-50"
                     >
@@ -318,7 +318,7 @@ const BookingsPage: React.FC = () => {
                         <RotateCcw className="w-3 h-3 inline mr-1" />Reschedule
                       </button>
                       <button
-                        onClick={() => updateStatus(b.id, 'cancelled', b.clientId)}
+                        onClick={() => updateStatus(b.id, 'cancelled')}
                         disabled={actionLoading === b.id}
                         className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/50 disabled:opacity-50"
                       >
@@ -328,7 +328,7 @@ const BookingsPage: React.FC = () => {
                   )}
                   {b.status === 'cancelled' && (
                     <button
-                      onClick={() => updateStatus(b.id, 'pending', b.clientId)}
+                      onClick={() => updateStatus(b.id, 'pending')}
                       disabled={actionLoading === b.id}
                       className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-50"
                     >

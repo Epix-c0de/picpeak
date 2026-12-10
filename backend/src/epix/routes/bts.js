@@ -14,7 +14,7 @@ router.get('/posts', async (req, res) => {
   try {
     const { data, error } = await supabase.select(
       'bts_posts',
-      'select=*&order=created_at.desc&limit=50'
+      `select=*&admin_id=eq.${req.epixAdminId}&order=created_at.desc&limit=50`
     );
     if (error) return res.status(502).json({ error });
     res.json({ posts: data || [] });
@@ -30,6 +30,7 @@ router.post('/posts', async (req, res) => {
     const { data, error } = await supabase.insert('bts_posts', {
       ...req.body,
       created_by: req.epixAdminId,
+      admin_id: req.epixAdminId,
     });
     if (error) return res.status(502).json({ error });
     res.status(201).json({ post: data?.[0] });
@@ -44,7 +45,7 @@ router.get('/announcements', async (req, res) => {
   try {
     const { data, error } = await supabase.select(
       'announcements',
-      'select=*&order=created_at.desc&limit=50'
+      `select=*&created_by_admin=eq.${req.epixAdminId}&order=created_at.desc&limit=50`
     );
     if (error) return res.status(502).json({ error });
     res.json({ announcements: data || [] });
@@ -60,6 +61,8 @@ router.post('/announcements', async (req, res) => {
     const { data, error } = await supabase.insert('announcements', {
       ...req.body,
       owner_admin_id: req.epixAdminId,
+      created_by: req.epixAdminId,
+      created_by_admin: req.epixAdminId,
     });
     if (error) return res.status(502).json({ error });
     res.status(201).json({ announcement: data?.[0] });

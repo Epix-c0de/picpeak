@@ -34,6 +34,14 @@ export const authService = {
     return response.data;
   },
 
+  async adminLoginWithSupabase(accessToken: string, rememberMe = false): Promise<AdminLoginResponse> {
+    const response = await api.post<AdminLoginResponse>('/ext/login-exchange', {
+      access_token: accessToken,
+      remember_me: rememberMe
+    });
+    return response.data;
+  },
+
   // Second step of the two-step admin login. `code` accepts a 6-digit TOTP
   // or a recovery code (e.g. "awzq-jca3-va"). On success the session cookie
   // is set server-side and the user object is returned.

@@ -8,12 +8,62 @@
  * and error handling live in one place.
  */
 
-const SUPABASE_URL = (process.env.PICPEAK_SUPABASE_URL || '').replace(/\/+$/, '');
-const SERVICE_ROLE_KEY = process.env.PICPEAK_SUPABASE_SERVICE_ROLE_KEY;
+const SUPABASE_URL = (
+  process.env.PICPEAK_SUPABASE_URL
+  || process.env.SUPABASE_URL
+  || process.env.SUPABASE_URL_WEB
+  || ''
+).replace(/\/+$/, '');
+const SERVICE_ROLE_KEY = process.env.PICPEAK_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+const ANON_KEY = process.env.PICPEAK_SUPABASE_ANON_KEY
+  || process.env.SUPABASE_ANON_KEY
+  || process.env.SUPABASE_ANON_KEY_WEB;
 
 /** True when both env vars are present. */
 function isConfigured() {
   return Boolean(SUPABASE_URL && SERVICE_ROLE_KEY);
+}
+
+function isAuthConfigured() {
+  return Boolean(SUPABASE_URL && ANON_KEY && SERVICE_ROLE_KEY);
+}
+
+/**
+ * Validate an end-user access token with Supabase Auth.
+ * The service-role key is never used to validate the bearer token.
+ */
+async function getAuthUser(accessToken) {
+  if (!SUPABASE_URL || !ANON_KEY) {
+    return { data: null, error: 'Supabase Auth is not configured', status: 503 };
+  }
+
+  try {
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: {
+        apikey: ANON_KEY,
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+
+    if (!response.ok) {
+      return {
+        data: null,
+        error: response.status === 401 || response.status === 403
+          ? 'Invalid or expired access token'
+          : 'Supabase Auth is unavailable',
+        status: response.status === 401 || response.status === 403 ? 401 : 503,
+      };
+    }
+
+    const user = await response.json();
+    if (!user || typeof user.id !== 'string') {
+      return { data: null, error: 'Invalid Supabase Auth response', status: 503 };
+    }
+
+    return { data: user, error: null, status: response.status };
+  } catch (err) {
+    return { data: null, error: err.message || 'Supabase Auth is unavailable', status: 503 };
+  }
 }
 
 /** Build a PostgREST URL for `table` with an optional query string. */
@@ -111,6 +161,8 @@ async function rpc(fnName, params = {}) {
 
 module.exports = {
   isConfigured,
+  isAuthConfigured,
+  getAuthUser,
   restUrl,
   restFetch,
   select,

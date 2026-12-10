@@ -42,6 +42,10 @@ router.get('/overview', async (req, res) => {
     const monthRevenue = (monthRes.data || []).reduce((s, r) => s + (r.amount || 0), 0);
     const bookings = bookingsRes.data || [];
 
+    const queryError = clientsRes.error || galleriesRes.error || revenueRes.error
+      || monthRes.error || smsRes.error || bookingsRes.error;
+    if (queryError) return res.status(502).json({ error: queryError });
+
     res.json({
       stats: {
         totalClients: clientsRes.data?.length ?? 0,
@@ -54,8 +58,6 @@ router.get('/overview', async (req, res) => {
         pendingBookings: bookings.filter((b) => b.status === 'pending').length,
         confirmedBookings: bookings.filter((b) => b.status === 'confirmed').length,
       },
-      error:
-        clientsRes.error || galleriesRes.error || revenueRes.error || null,
     });
   } catch (err) {
     logger.error('[epix] analytics overview error:', err);

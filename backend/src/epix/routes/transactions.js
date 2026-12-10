@@ -13,7 +13,7 @@ const logger = require('../../utils/logger');
 router.get('/', async (req, res) => {
   try {
     const { status, search, limit = 200 } = req.query;
-    let query = 'select=*,clients(id,name),payment_gateways(shortcode,till_number)&order=created_at.desc';
+    let query = `select=*,clients(id,name),payment_gateways(shortcode,till_number)&owner_admin_id=eq.${req.epixAdminId}&order=created_at.desc`;
     if (limit) query += `&limit=${parseInt(limit, 10)}`;
 
     const { data, error } = await supabase.select('transactions', query);

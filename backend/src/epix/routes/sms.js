@@ -17,10 +17,12 @@ router.get('/credits', async (req, res) => {
       supabase.select('user_profiles', `select=sms_credits&id=eq.${req.epixAdminId}`),
       supabase.select('sms_credit_packages', 'select=*&order=price.asc'),
     ]);
+    if (balanceRes.error || packagesRes.error) {
+      return res.status(502).json({ error: balanceRes.error || packagesRes.error });
+    }
     res.json({
       balance: balanceRes.data?.[0]?.sms_credits ?? 0,
       packages: packagesRes.data || [],
-      error: balanceRes.error || packagesRes.error || null,
     });
   } catch (err) {
     logger.error('[epix] sms credits error:', err);
@@ -33,7 +35,7 @@ router.get('/logs', async (req, res) => {
   try {
     const { data, error } = await supabase.select(
       'sms_logs',
-      'select=*,clients(name)&order=created_at.desc&limit=100'
+      `select=*,clients(name)&owner_admin_id=eq.${req.epixAdminId}&order=created_at.desc&limit=100`
     );
     if (error) return res.status(502).json({ error });
     res.json({ logs: data || [] });
@@ -45,49 +47,18 @@ router.get('/logs', async (req, res) => {
 
 // POST /api/epix/sms/send — send SMS to a client
 router.post('/send', async (req, res) => {
-  try {
-    const { to, message } = req.body;
-    if (!to || !message) return res.status(400).json({ error: 'to and message are required' });
-
-    const resp = await fetch(`${supabase.SUPABASE_URL}/functions/v1/send_sms`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.PICPEAK_SUPABASE_SERVICE_ROLE_KEY}`,
-        apikey: process.env.PICPEAK_SUPABASE_SERVICE_ROLE_KEY,
-      },
-      body: JSON.stringify({ to, message }),
-    });
-    const body = await resp.json().catch(() => ({}));
-    res.status(resp.ok ? 200 : 502).json(body);
-  } catch (err) {
-    logger.error('[epix] sms send error:', err);
-    res.status(500).json({ error: 'Failed to send SMS' });
-  }
+  res.status(503).json({
+    error: 'SMS sending is disabled until the Supabase function enforces photographer ownership.',
+    code: 'FEATURE_REQUIRES_AUTHORIZATION_HARDENING',
+  });
 });
 
 // POST /api/epix/sms/buy — purchase SMS credits via M-Pesa STK push
 router.post('/buy', async (req, res) => {
-  try {
-    const { package_id, phone } = req.body;
-    if (!package_id || !phone) {
-      return res.status(400).json({ error: 'package_id and phone are required' });
-    }
-    const resp = await fetch(`${supabase.SUPABASE_URL}/functions/v1/buy_sms`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.PICPEAK_SUPABASE_SERVICE_ROLE_KEY}`,
-        apikey: process.env.PICPEAK_SUPABASE_SERVICE_ROLE_KEY,
-      },
-      body: JSON.stringify({ package_id, phone, admin_id: req.epixAdminId }),
-    });
-    const body = await resp.json().catch(() => ({}));
-    res.status(resp.ok ? 200 : 502).json(body);
-  } catch (err) {
-    logger.error('[epix] sms buy error:', err);
-    res.status(500).json({ error: 'Failed to initiate SMS purchase' });
-  }
+  res.status(503).json({
+    error: 'SMS purchases are disabled until the Supabase function enforces photographer ownership.',
+    code: 'FEATURE_REQUIRES_AUTHORIZATION_HARDENING',
+  });
 });
 
 module.exports = router;

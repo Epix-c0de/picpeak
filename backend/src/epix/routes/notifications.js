@@ -8,13 +8,14 @@ const express = require('express');
 const router = express.Router();
 const supabase = require('../services/supabase');
 const logger = require('../../utils/logger');
+const { isUuid } = require('../utils/request');
 
 // GET /api/epix/notifications — recent notification history
 router.get('/', async (req, res) => {
   try {
     const { data, error } = await supabase.select(
       'notifications',
-      'select=*&order=created_at.desc&limit=20'
+      `select=*&owner_admin_id=eq.${req.epixAdminId}&order=created_at.desc&limit=20`
     );
     if (error) return res.status(502).json({ error });
     res.json({ notifications: data || [] });
@@ -29,36 +30,42 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const { title, message, clientIds = [], sendSms = false } = req.body;
-    if (!title || !message || !clientIds.length) {
+    if (typeof title !== 'string' || !title.trim()
+        || typeof message !== 'string' || !message.trim()
+        || !Array.isArray(clientIds) || !clientIds.length) {
       return res.status(400).json({ error: 'title, message and clientIds are required' });
     }
+    if (sendSms) {
+      return res.status(503).json({
+        error: 'SMS broadcasts are disabled until the Supabase SMS function enforces photographer ownership.',
+        code: 'FEATURE_REQUIRES_AUTHORIZATION_HARDENING',
+      });
+    }
+    if (clientIds.some((id) => !isUuid(id))) {
+      return res.status(400).json({ error: 'clientIds must contain valid client IDs' });
+    }
 
-    // Insert in-app notifications
-    const rows = clientIds.map((uid) => ({
-      user_id: uid,
-      type: 'admin_broadcast',
+    const uniqueClientIds = [...new Set(clientIds)];
+    const { data: clients, error: clientsError } = await supabase.select(
+      'clients',
+      `select=id,user_id&id=in.(${uniqueClientIds.join(',')})&owner_admin_id=eq.${req.epixAdminId}`
+    );
+    if (clientsError) return res.status(502).json({ error: clientsError });
+    if ((clients || []).length !== uniqueClientIds.length || clients.some((client) => !client.user_id)) {
+      return res.status(404).json({ error: 'One or more clients are not linked to this photographer' });
+    }
+
+    const rows = clients.map((client) => ({
+      user_id: client.user_id,
+      owner_admin_id: req.epixAdminId,
       title,
-      body: message,
+      message,
+      type: 'admin_broadcast',
     }));
     const { error } = await supabase.insertMany('notifications', rows);
     if (error) return res.status(502).json({ error });
 
-    // Optionally send SMS (fire-and-forget, 1 credit per client)
-    if (sendSms) {
-      clientIds.forEach((uid) => {
-        fetch(`${supabase.SUPABASE_URL}/functions/v1/send_sms`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${process.env.PICPEAK_SUPABASE_SERVICE_ROLE_KEY}`,
-            apikey: process.env.PICPEAK_SUPABASE_SERVICE_ROLE_KEY,
-          },
-          body: JSON.stringify({ to: uid, message }),
-        }).catch(() => {});
-      });
-    }
-
-    res.status(201).json({ sent: clientIds.length, sms: sendSms });
+    res.status(201).json({ sent: rows.length, sms: false });
   } catch (err) {
     logger.error('[epix] notifications broadcast error:', err);
     res.status(500).json({ error: 'Failed to send notifications' });

@@ -90,6 +90,11 @@ function register(app) {
   const { router } = require('./login-exchange');
   app.use('/api/ext', bridgeCors(), bridgeGate, router);
 
+  if (process.env.PICPEAK_BRIDGE_MIRROR_ENABLED === 'false') {
+    logger.info('[bridge] login-exchange mounted; outbound mirror disabled');
+    return { enabled: true, mirrorEnabled: false };
+  }
+
   // Outbound: event mirror on a poll interval.
   const mirror = require('./mirror');
   let timer = null;

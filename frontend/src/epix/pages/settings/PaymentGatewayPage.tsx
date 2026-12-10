@@ -1,5 +1,5 @@
 import React from 'react';
-import { EpixPage, EpixPlaceholder } from '../components/EpixPage';
+import { EpixPage, EpixPlaceholder } from '../../components/EpixPage';
 
 const PaymentGatewayPage: React.FC = () => (
   <EpixPage title="Payment Gateway" subtitle="Configure M-Pesa payment settings">

@@ -1,12 +1,49 @@
 /**
  * Epix API client.
  *
- * Uses PicPeak's existing axios instance (session cookie auth) to call
- * /api/epix/* backend routes. No Supabase client needed on the frontend —
- * the backend proxies all Supabase queries with the service-role key.
+ * Uses a Supabase access token for Epix-only API requests. PicPeak's existing
+ * local-admin API client and session remain separate.
  */
 
-import { api } from '../config/api';
+import axios, { AxiosHeaders } from 'axios';
+import { getApiBaseUrl } from '../../utils/url';
+import { getEpixSupabase } from './supabase';
+
+const api = axios.create({
+  baseURL: getApiBaseUrl(),
+  headers: { 'Content-Type': 'application/json' },
+});
+
+api.interceptors.request.use(async (config) => {
+  const { data, error } = await getEpixSupabase().auth.getSession();
+  if (error) throw error;
+  if (!data.session?.access_token) {
+    throw new Error('A Supabase session is required for Epix API requests.');
+  }
+
+  config.headers = AxiosHeaders.from(config.headers);
+  config.headers.set('Authorization', `Bearer ${data.session.access_token}`);
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (
+      typeof window !== 'undefined'
+      && error.response?.status === 401
+      && window.location.pathname.startsWith('/epix/')
+      && window.location.pathname !== '/epix/login'
+    ) {
+      window.location.assign('/epix/login');
+    }
+    return Promise.reject(error);
+  },
+);
+
+export const epixAuth = {
+  session: () => api.get('/epix/auth/session').then((r) => r.data),
+};
 
 // ── Bookings ──────────────────────────────────────────────────────
 export const epixBookings = {

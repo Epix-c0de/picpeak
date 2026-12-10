@@ -8,6 +8,7 @@ const express = require('express');
 const router = express.Router();
 const supabase = require('../services/supabase');
 const logger = require('../../utils/logger');
+const { isUuid } = require('../utils/request');
 
 // GET /api/epix/clients — list clients for the authenticated admin
 router.get('/', async (req, res) => {
@@ -24,10 +25,11 @@ router.get('/', async (req, res) => {
     const ids = clients.map((c) => c.id);
     let galleryCounts = new Map();
     if (ids.length > 0) {
-      const { data: gals } = await supabase.select(
+      const { data: gals, error: galleriesError } = await supabase.select(
         'galleries',
-        `select=client_id&client_id=in.(${ids.join(',')})`
+        `select=client_id&owner_admin_id=eq.${req.epixAdminId}&client_id=in.(${ids.join(',')})`
       );
+      if (galleriesError) return res.status(502).json({ error: galleriesError });
       (gals || []).forEach((g) => {
         galleryCounts.set(g.client_id, (galleryCounts.get(g.client_id) || 0) + 1);
       });
@@ -81,16 +83,43 @@ router.post('/', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   try {
     const clientId = req.params.id;
+    if (!isUuid(clientId)) return res.status(400).json({ error: 'Invalid client id' });
+
+    const { data: ownedClients, error: clientError } = await supabase.select(
+      'clients',
+      `select=id&id=eq.${clientId}&owner_admin_id=eq.${req.epixAdminId}&limit=1`
+    );
+    if (clientError) return res.status(502).json({ error: clientError });
+    if (!ownedClients?.length) return res.status(404).json({ error: 'Client not found' });
 
     // Cascade: gallery_photos → galleries → messages → client
-    const { data: gals } = await supabase.select('galleries', `select=id&client_id=eq.${clientId}`);
+    const { data: gals, error: galleriesError } = await supabase.select(
+      'galleries',
+      `select=id&client_id=eq.${clientId}&owner_admin_id=eq.${req.epixAdminId}`
+    );
+    if (galleriesError) return res.status(502).json({ error: galleriesError });
     if (gals?.length) {
       const galIds = gals.map((g) => g.id);
-      await supabase.remove('gallery_photos', `gallery_id=in.(${galIds.join(',')})`);
-      await supabase.remove('galleries', `id=in.(${galIds.join(',')})`);
+      const { error: photosError } = await supabase.remove(
+        'gallery_photos',
+        `gallery_id=in.(${galIds.join(',')})`
+      );
+      if (photosError) return res.status(502).json({ error: photosError });
+      const { error: galleryDeleteError } = await supabase.remove(
+        'galleries',
+        `id=in.(${galIds.join(',')})&owner_admin_id=eq.${req.epixAdminId}`
+      );
+      if (galleryDeleteError) return res.status(502).json({ error: galleryDeleteError });
     }
-    await supabase.remove('messages', `client_id=eq.${clientId}`);
-    const { error } = await supabase.remove('clients', `id=eq.${clientId}`);
+    const { error: messagesError } = await supabase.remove(
+      'messages',
+      `client_id=eq.${clientId}&owner_admin_id=eq.${req.epixAdminId}`
+    );
+    if (messagesError) return res.status(502).json({ error: messagesError });
+    const { error } = await supabase.remove(
+      'clients',
+      `id=eq.${clientId}&owner_admin_id=eq.${req.epixAdminId}`
+    );
     if (error) return res.status(502).json({ error });
     res.json({ success: true });
   } catch (err) {
@@ -102,9 +131,10 @@ router.delete('/:id', async (req, res) => {
 // GET /api/epix/clients/:id/galleries — galleries for a client
 router.get('/:id/galleries', async (req, res) => {
   try {
+    if (!isUuid(req.params.id)) return res.status(400).json({ error: 'Invalid client id' });
     const { data, error } = await supabase.select(
       'galleries',
-      `select=*&client_id=eq.${req.params.id}&order=created_at.desc`
+      `select=*&client_id=eq.${req.params.id}&owner_admin_id=eq.${req.epixAdminId}&order=created_at.desc`
     );
     if (error) return res.status(502).json({ error });
     res.json({ galleries: data || [] });

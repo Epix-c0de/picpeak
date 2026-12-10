@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { EpixPage, EpixStatCard } from '../components/EpixPage';
 import { epixPackages } from '../lib/api';
-import { Plus, Edit, Trash2, Star, X, Eye, EyeOff } from 'lucide-react';
+import { Plus, Edit, Trash2, X, Eye, EyeOff } from 'lucide-react';
 
 type PackageItem = {
   id: string;

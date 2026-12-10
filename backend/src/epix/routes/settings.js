@@ -9,6 +9,7 @@ const express = require('express');
 const router = express.Router();
 const supabase = require('../services/supabase');
 const logger = require('../../utils/logger');
+const { pickFields } = require('../utils/request');
 
 // ── Branding ──────────────────────────────────────────────────────
 // GET /api/epix/settings/branding
@@ -29,12 +30,19 @@ router.get('/branding', async (req, res) => {
 // PUT /api/epix/settings/branding
 router.put('/branding', async (req, res) => {
   try {
+    const updates = pickFields(req.body, [
+      'brand_name', 'tagline', 'logo_url', 'app_display_name', 'watermark_text',
+      'watermark_logo_url', 'watermark_opacity', 'watermark_rotation',
+      'watermark_size', 'watermark_position', 'embed_client_name',
+      'embed_gallery_code', 'block_screenshots', 'custom_app_icon_url',
+      'custom_package_name',
+    ]);
     const { data, error } = await supabase.restFetch(
       supabase.restUrl('brand_settings', `admin_id=eq.${req.epixAdminId}`),
       {
         method: 'PATCH',
         headers: { Prefer: 'return=representation' },
-        body: JSON.stringify(req.body),
+        body: JSON.stringify(updates),
       }
     );
     if (error) return res.status(502).json({ error });
@@ -64,12 +72,15 @@ router.get('/watermark', async (req, res) => {
 // PUT /api/epix/settings/watermark
 router.put('/watermark', async (req, res) => {
   try {
+    const updates = pickFields(req.body, [
+      'watermark_text', 'watermark_opacity', 'watermark_rotation', 'watermark_position',
+    ]);
     const { data, error } = await supabase.restFetch(
       supabase.restUrl('admin_settings', `admin_id=eq.${req.epixAdminId}`),
       {
         method: 'PATCH',
         headers: { Prefer: 'return=representation' },
-        body: JSON.stringify(req.body),
+        body: JSON.stringify(updates),
       }
     );
     if (error) return res.status(502).json({ error });
@@ -99,12 +110,19 @@ router.get('/receipt', async (req, res) => {
 // PUT /api/epix/settings/receipt
 router.put('/receipt', async (req, res) => {
   try {
+    const updates = { ...req.body };
+    const safeUpdates = pickFields(updates, [
+      'business_name', 'business_tagline', 'logo_url', 'phone', 'email',
+      'address', 'website', 'till_number', 'paybill_number', 'business_short_code',
+      'primary_color', 'secondary_color', 'footer_text', 'terms_and_conditions',
+      'show_qr_code', 'show_logo', 'show_tax', 'tax_percent', 'template',
+    ]);
     const { data, error } = await supabase.restFetch(
       supabase.restUrl('receipt_settings', `photographer_id=eq.${req.epixAdminId}`),
       {
         method: 'PATCH',
         headers: { Prefer: 'return=representation' },
-        body: JSON.stringify(req.body),
+        body: JSON.stringify(safeUpdates),
       }
     );
     if (error) return res.status(502).json({ error });
@@ -134,12 +152,16 @@ router.get('/payment', async (req, res) => {
 // PUT /api/epix/settings/payment
 router.put('/payment', async (req, res) => {
   try {
+    const updates = pickFields(req.body, [
+      'shortcode', 'till_number', 'business_name', 'is_active', 'paybill_number',
+      'account_number', 'consumer_key', 'consumer_secret', 'passkey', 'business_shortcode',
+    ]);
     const { data, error } = await supabase.restFetch(
       supabase.restUrl('payment_gateways', `admin_id=eq.${req.epixAdminId}`),
       {
         method: 'PATCH',
         headers: { Prefer: 'return=representation' },
-        body: JSON.stringify(req.body),
+        body: JSON.stringify(updates),
       }
     );
     if (error) return res.status(502).json({ error });
@@ -153,32 +175,12 @@ router.put('/payment', async (req, res) => {
 // ── USSD ──────────────────────────────────────────────────────────
 // GET /api/epix/settings/ussd
 router.get('/ussd', async (req, res) => {
-  try {
-    const { data, error } = await supabase.select(
-      'platform_settings',
-      "select=key,value&key=in.(ussd_prefix,ussd_api_key,ussd_username,ussd_enabled)"
-    );
-    if (error) return res.status(502).json({ error });
-    const ussd = {};
-    (data || []).forEach((r) => { ussd[r.key] = r.value; });
-    res.json({ ussd });
-  } catch (err) {
-    logger.error('[epix] ussd get error:', err);
-    res.status(500).json({ error: 'Failed to load USSD settings' });
-  }
+  res.status(403).json({ error: 'USSD credentials are platform-managed and cannot be read by photographer accounts.' });
 });
 
 // PUT /api/epix/settings/ussd
 router.put('/ussd', async (req, res) => {
-  try {
-    const entries = Object.entries(req.body).map(([key, value]) => ({ key, value }));
-    const { error } = await supabase.insertMany('platform_settings', entries);
-    if (error) return res.status(502).json({ error });
-    res.json({ success: true });
-  } catch (err) {
-    logger.error('[epix] ussd update error:', err);
-    res.status(500).json({ error: 'Failed to update USSD settings' });
-  }
+  res.status(403).json({ error: 'USSD credentials are platform-managed and cannot be changed by photographer accounts.' });
 });
 
 // ── Delivery (SMS credits + storage purchase) ─────────────────────

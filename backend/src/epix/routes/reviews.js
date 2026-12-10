@@ -13,14 +13,19 @@ const logger = require('../../utils/logger');
 router.get('/', async (req, res) => {
   try {
     const [reviewsRes, statsRes] = await Promise.all([
-      supabase.select('reviews', 'select=*,clients(name),galleries(name)&order=created_at.desc'),
+      supabase.select(
+        'reviews',
+        `select=*,clients(name),galleries(name)&photographer_id=eq.${req.epixAdminId}&order=created_at.desc`
+      ),
       supabase.rpc('get_review_stats', { p_photographer_id: req.epixAdminId }),
     ]);
 
+    if (reviewsRes.error || statsRes.error) {
+      return res.status(502).json({ error: reviewsRes.error || statsRes.error });
+    }
     res.json({
       reviews: reviewsRes.data || [],
       stats: statsRes.data || null,
-      error: reviewsRes.error || statsRes.error || null,
     });
   } catch (err) {
     logger.error('[epix] reviews list error:', err);
@@ -30,27 +35,10 @@ router.get('/', async (req, res) => {
 
 // POST /api/epix/reviews/request — send a review request via SMS/WhatsApp
 router.post('/request', async (req, res) => {
-  try {
-    const { gallery_id, client_id, method } = req.body;
-    // Invoke the existing edge function
-    const resp = await fetch(
-      `${supabase.SUPABASE_URL}/functions/v1/send-review-request`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${process.env.PICPEAK_SUPABASE_SERVICE_ROLE_KEY}`,
-          apikey: process.env.PICPEAK_SUPABASE_SERVICE_ROLE_KEY,
-        },
-        body: JSON.stringify({ gallery_id, client_id, method }),
-      }
-    );
-    const body = await resp.json().catch(() => ({}));
-    res.status(resp.ok ? 200 : 502).json(body);
-  } catch (err) {
-    logger.error('[epix] review request error:', err);
-    res.status(500).json({ error: 'Failed to send review request' });
-  }
+  res.status(503).json({
+    error: 'Review requests are disabled until the Supabase function enforces photographer ownership.',
+    code: 'FEATURE_REQUIRES_AUTHORIZATION_HARDENING',
+  });
 });
 
 module.exports = router;

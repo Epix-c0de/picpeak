@@ -16,6 +16,8 @@ const router = express.Router();
 // All Epix routes require an authenticated admin session.
 router.use(requireEpixAuth);
 
+router.use('/auth', require('./auth'));
+
 // Feature routes — one file per feature.
 // Each exports an express.Router() with its own endpoints.
 router.use('/bookings',      require('./bookings'));

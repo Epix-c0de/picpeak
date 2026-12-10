@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -80,7 +80,7 @@ import {
 } from './pages/customer';
 import { CustomerAuthProvider } from './contexts/CustomerAuthContext';
 import { AdminLayout, AdminAuthWrapper } from './components/admin';
-// Epix feature layer — all routes live under /admin/epix/*.
+// Epix feature layer — authenticated independently through shared Supabase Auth.
 import {
   BookingsPage,
   PackagesPage,
@@ -92,7 +92,7 @@ import {
   InboxPage,
   NotificationsPage,
   SupportPage,
-  AnalyticsPage,
+  AnalyticsPage as EpixAnalyticsPage,
   BrandingPage,
   WatermarkPage,
   ReceiptPage,
@@ -102,6 +102,8 @@ import {
   DeliveryPage,
   SecurityPage,
 } from './epix';
+import EpixAuthGate from './epix/components/EpixAuthGate';
+import EpixLoginPage from './epix/pages/EpixLoginPage';
 import { ClientsLayout } from './components/admin/ClientsLayout';
 import { AccountingLayout, AccountingIndex } from './components/admin/AccountingLayout';
 import { AccountingInboxPage } from './pages/admin/accounting/AccountingInboxPage';
@@ -150,6 +152,12 @@ function RedirectCustomerDetail() {
   return <Navigate to={`/admin/clients/accounts/${id}`} replace />;
 }
 
+function LegacyEpixRedirect() {
+  const location = useLocation();
+  const path = location.pathname.replace(/^\/admin\/epix(?=\/|$)/, '/epix');
+  return <Navigate to={`${path}${location.search}${location.hash}`} replace />;
+}
+
 function App() {
   // Track dark mode for toast theming
   const [toastTheme, setToastTheme] = useState<'light' | 'dark'>('light');
@@ -177,8 +185,34 @@ function App() {
                 <MaintenanceWrapper>
                   <SkipLink />
                   <Routes>
+                  {/* Epix uses the shared Supabase project independently of PicPeak local admin auth. */}
+                  <Route path="/epix/login" element={<EpixLoginPage />} />
+                  <Route path="/epix" element={<EpixAuthGate />}>
+                    <Route index element={<Navigate to="/epix/analytics" replace />} />
+                    <Route path="bookings" element={<BookingsPage />} />
+                    <Route path="packages" element={<PackagesPage />} />
+                    <Route path="clients" element={<ClientsPage />} />
+                    <Route path="transactions" element={<TransactionsPage />} />
+                    <Route path="reviews" element={<ReviewsPage />} />
+                    <Route path="bts" element={<BTSPage />} />
+                    <Route path="social" element={<SocialPage />} />
+                    <Route path="inbox" element={<InboxPage />} />
+                    <Route path="notifications" element={<NotificationsPage />} />
+                    <Route path="support" element={<SupportPage />} />
+                    <Route path="analytics" element={<EpixAnalyticsPage />} />
+                    <Route path="settings/branding" element={<BrandingPage />} />
+                    <Route path="settings/watermark" element={<WatermarkPage />} />
+                    <Route path="settings/receipt" element={<ReceiptPage />} />
+                    <Route path="settings/payment" element={<PaymentGatewayPage />} />
+                    <Route path="settings/sms-credits" element={<SMSCreditsPage />} />
+                    <Route path="settings/ussd" element={<USSDPage />} />
+                    <Route path="settings/delivery" element={<DeliveryPage />} />
+                    <Route path="settings/security" element={<SecurityPage />} />
+                  </Route>
+
                   {/* Public gallery routes */}
                   <Route path="/gallery/preview" element={<PreviewPage />} />
+                  <Route path="/admin/epix/*" element={<LegacyEpixRedirect />} />
                   {/* Live Slideshow ("Diashow") — token-only fullscreen kiosk.
                       Self-manages its session token; no GalleryAuthProvider. */}
                   <Route path="/gallery/:slug/show/:token" element={
@@ -373,30 +407,6 @@ function App() {
                         <Route path="workflows/approvals" element={<WorkflowApprovalsPage />} />
                         <Route path="workflows/:id" element={<WorkflowEditorPage />} />
                       </Route>
-
-                      {/* Epix feature layer — bookings, packages,
-                          transactions, reviews, BTS, social, inbox,
-                          notifications, support, analytics + settings.
-                          Epix-owned; see src/epix/. */}
-                      <Route path="epix/bookings" element={<BookingsPage />} />
-                      <Route path="epix/packages" element={<PackagesPage />} />
-                      <Route path="epix/clients" element={<ClientsPage />} />
-                      <Route path="epix/transactions" element={<TransactionsPage />} />
-                      <Route path="epix/reviews" element={<ReviewsPage />} />
-                      <Route path="epix/bts" element={<BTSPage />} />
-                      <Route path="epix/social" element={<SocialPage />} />
-                      <Route path="epix/inbox" element={<InboxPage />} />
-                      <Route path="epix/notifications" element={<NotificationsPage />} />
-                      <Route path="epix/support" element={<SupportPage />} />
-                      <Route path="epix/analytics" element={<AnalyticsPage />} />
-                      <Route path="epix/settings/branding" element={<BrandingPage />} />
-                      <Route path="epix/settings/watermark" element={<WatermarkPage />} />
-                      <Route path="epix/settings/receipt" element={<ReceiptPage />} />
-                      <Route path="epix/settings/payment" element={<PaymentGatewayPage />} />
-                      <Route path="epix/settings/sms-credits" element={<SMSCreditsPage />} />
-                      <Route path="epix/settings/ussd" element={<USSDPage />} />
-                      <Route path="epix/settings/delivery" element={<DeliveryPage />} />
-                      <Route path="epix/settings/security" element={<SecurityPage />} />
 
                       <Route path="settings" element={<SettingsPage />} />
                       <Route path="system-health" element={<SystemHealthPage />} />

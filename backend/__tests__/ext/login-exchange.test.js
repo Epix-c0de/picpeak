@@ -4,7 +4,7 @@
  * Verifies the full contract:
  *  - RS256 against a stubbed Supabase JWKS (real RSA keypair generated
  *    in-test; wrong-key and unknown-kid tokens rejected)
- *  - staff-only: client-role profiles and missing profiles → 403
+ *  - photographer-only: client/super-admin profiles and missing profiles → 403
  *  - identity map: Supabase email → local admin_users row
  *  - happy path mints the EXACT upstream admin session (issuer
  *    picpeak-auth, rememberMe 30d claims, HttpOnly cookie) — the same
@@ -90,12 +90,17 @@ describe('ext/login-exchange', () => {
     await cleanup();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     currentProfile = {
       id: '11111111-1111-4111-8111-111111111111',
       email: 'tester@example.com',
-      role: 'super_admin'
+      role: 'admin'
     };
+    await db('admin_users').where({ id: adminId }).update({
+      is_active: true,
+      two_factor_enabled: false
+    });
+    await assignAdminRole(db, adminId, 'admin');
   });
 
   test('missing access_token → 400', async () => {
@@ -127,7 +132,7 @@ describe('ext/login-exchange', () => {
       .post('/api/ext/login-exchange')
       .send({ access_token: token });
     expect(res.status).toBe(403);
-    expect(res.body.error).toBe('Admin access required');
+    expect(res.body.error).toBe('Photographer access required');
   });
 
   test('valid token but no Supabase profile → 403', async () => {
@@ -139,7 +144,19 @@ describe('ext/login-exchange', () => {
     expect(res.status).toBe(403);
   });
 
-  test('staff profile with no local admin account → 403 (no auto-provision)', async () => {
+  test('valid Supabase super-admin profile cannot enter the photographer dashboard', async () => {
+    currentProfile.role = 'super_admin';
+    const token = mint({ sub: currentProfile.id, email: currentProfile.email });
+
+    const res = await request(app)
+      .post('/api/ext/login-exchange')
+      .send({ access_token: token });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('Photographer access required');
+  });
+
+  test('photographer profile with no local PicPeak account → 403 (no auto-provision)', async () => {
     currentProfile.email = 'ghost@example.com';
     const token = mint({ sub: currentProfile.id, email: currentProfile.email });
     const res = await request(app)
@@ -149,7 +166,32 @@ describe('ext/login-exchange', () => {
     expect(res.body.error).toMatch(/No PicPeak admin/);
   });
 
-  test('happy path → upstream-shaped admin session cookie + token', async () => {
+  test('inactive local PicPeak admin → 403', async () => {
+    await db('admin_users').where({ id: adminId }).update({ is_active: false });
+    const token = mint({ sub: currentProfile.id, email: currentProfile.email });
+
+    const res = await request(app)
+      .post('/api/ext/login-exchange')
+      .send({ access_token: token });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatch(/No PicPeak admin/);
+  });
+
+  test('Supabase photographer cannot inherit a local super-admin role', async () => {
+    await assignAdminRole(db, adminId, 'super_admin');
+    const token = mint({ sub: currentProfile.id, email: currentProfile.email });
+
+    const res = await request(app)
+      .post('/api/ext/login-exchange')
+      .send({ access_token: token });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('Photographer access required');
+  });
+
+  test('enrolled local MFA returns the existing PicPeak MFA challenge', async () => {
+    await db('admin_users').where({ id: adminId }).update({ two_factor_enabled: true });
     const token = mint({ sub: currentProfile.id, email: currentProfile.email });
 
     const res = await request(app)
@@ -157,12 +199,34 @@ describe('ext/login-exchange', () => {
       .send({ access_token: token });
 
     expect(res.status).toBe(200);
+    expect(res.body.mfaRequired).toBe(true);
+    const claims = jwt.verify(res.body.mfaToken, process.env.JWT_SECRET, {
+      issuer: 'picpeak-auth'
+    });
+    expect(claims).toMatchObject({
+      id: adminId,
+      type: 'mfa_pending',
+      rememberMe: false
+    });
+  });
+
+  test('happy path → upstream-shaped admin session cookie + token', async () => {
+    const token = mint({ sub: currentProfile.id, email: currentProfile.email });
+
+    const res = await request(app)
+      .post('/api/ext/login-exchange')
+      .send({ access_token: token, remember_me: true });
+
+    expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.user).toMatchObject({
       id: adminId,
       username: 'tester',
+      email: 'tester@example.com',
       type: 'admin',
-      role: 'super_admin'
+      role: {
+        name: 'admin'
+      }
     });
 
     // The minted JWT is verified exactly like establishAdminSession's:
@@ -172,7 +236,7 @@ describe('ext/login-exchange', () => {
     });
     expect(claims.id).toBe(adminId);
     expect(claims.type).toBe('admin');
-    expect(claims.role).toBe('super_admin');
+    expect(claims.role).toBe('admin');
     expect(claims.rememberMe).toBe(true);
     expect(typeof claims.loginTime).toBe('number');
 
@@ -181,6 +245,21 @@ describe('ext/login-exchange', () => {
     expect(cookies.length).toBeGreaterThan(0);
     expect(cookies[0]).toMatch(/HttpOnly/i);
     expect(cookies[0]).toMatch(/Max-Age=2592000/); // rememberMe → 30d
+  });
+
+  test('default session is not extended when remember_me is omitted', async () => {
+    const token = mint({ sub: currentProfile.id, email: currentProfile.email });
+
+    const res = await request(app)
+      .post('/api/ext/login-exchange')
+      .send({ access_token: token });
+
+    expect(res.status).toBe(200);
+    const claims = jwt.verify(res.body.token, process.env.JWT_SECRET, {
+      issuer: 'picpeak-auth'
+    });
+    expect(claims.rememberMe).toBe(false);
+    expect(res.headers['set-cookie'][0]).toMatch(/Max-Age=86400/);
   });
 
   test('case-insensitive email join (Supabase normalizes differently)', async () => {

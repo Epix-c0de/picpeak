@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { EpixPage } from '../components/EpixPage';
 import { epixClients } from '../lib/api';
-import { Search, Plus, Trash2, X, ChevronLeft, Images, Upload } from 'lucide-react';
+import { Search, Plus, Trash2, X, ChevronLeft, Images } from 'lucide-react';
 
 type Client = {
   id: string;

@@ -16,6 +16,7 @@ import { resolveLoginLogoClasses } from '../../utils/loginLogoSize';
 import { buildResourceUrl } from '../../utils/url';
 import { api } from '../../config/api';
 import { takeRestoreRedirect, RESTORE_RESULT_PATH } from '../../utils/restoreRelogin';
+import { getEpixSupabase } from '../../epix/lib/supabase';
 
 export const AdminLoginPage: React.FC = () => {
   const { t } = useTranslation();
@@ -125,14 +126,26 @@ export const AdminLoginPage: React.FC = () => {
     setIsLoading(true);
     setErrors({});
 
+    let supabase: ReturnType<typeof getEpixSupabase> | null = null;
+    let supabaseSessionCreated = false;
+    let keepSupabaseSession = false;
     try {
-      const response = await authService.adminLogin({
-        ...formData,
-        recaptchaToken,
-        rememberMe
+      supabase = getEpixSupabase();
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email: formData.email.trim(),
+        password: formData.password,
+        options: recaptchaToken ? { captchaToken: recaptchaToken } : undefined
       });
+      if (signInError) throw signInError;
+      if (!data.session?.access_token) {
+        throw new Error('Supabase sign-in did not return an access token.');
+      }
+      supabaseSessionCreated = true;
+
+      const response = await authService.adminLoginWithSupabase(data.session.access_token, rememberMe);
       // MFA enabled → move to the second step instead of logging in.
       if (isMfaChallenge(response)) {
+        keepSupabaseSession = true;
         setMfaToken(response.mfaToken);
         setMfaCode('');
         setUseRecoveryCode(false);
@@ -141,28 +154,39 @@ export const AdminLoginPage: React.FC = () => {
         return;
       }
       login(response.token, response.user);
+      keepSupabaseSession = true;
       toast.success(t('adminLogin.loginSuccess'));
       setLoginSuccess(true);
-      } catch (error: any) {
-        // Login error handled by UI notification
-        
-        // Handle network errors gracefully
-        if (error.code === 'ERR_NETWORK' || error.code === 'ERR_CONNECTION_RESET') {
-        // Check if we actually got logged in despite the error
+    } catch (error: any) {
+      let cleanupError = '';
+      if (supabase && supabaseSessionCreated && !keepSupabaseSession) {
+        const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+        if (signOutError) cleanupError = ` Could not clear the temporary Supabase session: ${signOutError.message}`;
+      }
+
+      const responseError = error.response?.data?.error;
+      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_CONNECTION_RESET') {
         try {
           const sessionResponse = await api.get<{ valid: boolean; type: string }>('/auth/session');
           if (sessionResponse.data?.valid && sessionResponse.data.type === 'admin') {
             setLoginSuccess(true);
             return;
           }
-        } catch (sessionError) {
-          // Ignore secondary failure, we'll surface the original network error
+        } catch {
+          // Surface the original network error below.
         }
         toast.error(t('adminLogin.networkError'));
       } else if (error.response?.status === 429) {
         toast.error(t('adminLogin.tooManyAttempts'));
-      } else if (error.response?.status === 401) {
+      } else if (
+        error.response?.status === 401
+        || (error.status === 400 && /invalid login credentials/i.test(error.message || ''))
+      ) {
         setErrors({ form: t('adminLogin.invalidCredentials') });
+      } else if (typeof responseError === 'string') {
+        setErrors({ form: `${responseError}${cleanupError}` });
+      } else if (error instanceof Error) {
+        setErrors({ form: `${error.message}${cleanupError}` });
       } else {
         toast.error(t('adminLogin.generalError'));
       }
@@ -271,12 +295,9 @@ export const AdminLoginPage: React.FC = () => {
         {/* Login Form */}
         <Card padding="lg">
           {step === 'credentials' && settingsData?.oidc_enabled === true && settingsData?.oidc_local_login_disabled === true ? (
-          // SSO-only mode (#798 phase 2): the backend refuses password logins
-          // while oidc_disable_local_login is effective, so the form would
-          // only produce 403s — show the SSO entry alone instead.
           <div className="space-y-6">
             <p className="text-sm text-center text-neutral-600">
-              {t('adminLogin.ssoOnlyHint', 'Password login is disabled on this instance — sign in through your identity provider.')}
+              {t('adminLogin.ssoOnlyHint', 'This instance requires its configured identity provider.')}
             </p>
             <Button
               type="button"

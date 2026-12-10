@@ -8,13 +8,14 @@ const express = require('express');
 const router = express.Router();
 const supabase = require('../services/supabase');
 const logger = require('../../utils/logger');
+const { isUuid } = require('../utils/request');
 
 // GET /api/epix/inbox/conversations — list client conversations
 router.get('/conversations', async (req, res) => {
   try {
     const { data, error } = await supabase.select(
       'clients',
-      'select=*&order=name.asc'
+      `select=*&owner_admin_id=eq.${req.epixAdminId}&order=name.asc`
     );
     if (error) return res.status(502).json({ error });
     res.json({ conversations: data || [] });
@@ -27,9 +28,10 @@ router.get('/conversations', async (req, res) => {
 // GET /api/epix/inbox/messages/:clientId — load a conversation thread
 router.get('/messages/:clientId', async (req, res) => {
   try {
+    if (!isUuid(req.params.clientId)) return res.status(400).json({ error: 'Invalid client id' });
     const { data, error } = await supabase.select(
       'messages',
-      `select=*&client_id=eq.${req.params.clientId}&order=created_at.asc`
+      `select=*&owner_admin_id=eq.${req.epixAdminId}&client_id=eq.${req.params.clientId}&order=created_at.asc`
     );
     if (error) return res.status(502).json({ error });
     res.json({ messages: data || [] });
@@ -46,10 +48,19 @@ router.post('/messages', async (req, res) => {
     if (!client_id || !content) {
       return res.status(400).json({ error: 'client_id and content are required' });
     }
+    if (!isUuid(client_id)) return res.status(400).json({ error: 'Invalid client id' });
+    const { data: clients, error: clientError } = await supabase.select(
+      'clients',
+      `select=id&id=eq.${client_id}&owner_admin_id=eq.${req.epixAdminId}&limit=1`
+    );
+    if (clientError) return res.status(502).json({ error: clientError });
+    if (!clients?.length) return res.status(404).json({ error: 'Client not found' });
+
     const { data, error } = await supabase.insert('messages', {
+      owner_admin_id: req.epixAdminId,
       client_id,
       content,
-      sender: 'admin',
+      sender_role: 'admin',
       is_read: false,
     });
     if (error) return res.status(502).json({ error });
@@ -63,9 +74,10 @@ router.post('/messages', async (req, res) => {
 // PATCH /api/epix/inbox/messages/read/:clientId — mark thread as read
 router.patch('/messages/read/:clientId', async (req, res) => {
   try {
+    if (!isUuid(req.params.clientId)) return res.status(400).json({ error: 'Invalid client id' });
     const { error } = await supabase.update(
       'messages',
-      `client_id=eq.${req.params.clientId}&sender=eq.client&is_read=eq.false`,
+      `owner_admin_id=eq.${req.epixAdminId}&client_id=eq.${req.params.clientId}&sender_role=eq.client&is_read=eq.false`,
       { is_read: true }
     );
     if (error) return res.status(502).json({ error });

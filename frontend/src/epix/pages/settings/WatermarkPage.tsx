@@ -1,5 +1,5 @@
 import React from 'react';
-import { EpixPage, EpixPlaceholder } from '../components/EpixPage';
+import { EpixPage, EpixPlaceholder } from '../../components/EpixPage';
 
 const WatermarkPage: React.FC = () => (
   <EpixPage title="Watermark Settings" subtitle="Protect your photos with branded watermarks">
