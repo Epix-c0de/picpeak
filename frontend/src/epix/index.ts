@@ -23,6 +23,7 @@ export {
   epixSupport,
   epixSms,
   epixSettings,
+  epixStorage,
   epixAnalytics,
 } from './lib/api';
 
@@ -51,3 +52,4 @@ export { default as SMSCreditsPage } from './pages/settings/SMSCreditsPage';
 export { default as USSDPage } from './pages/settings/USSDPage';
 export { default as DeliveryPage } from './pages/settings/DeliveryPage';
 export { default as SecurityPage } from './pages/settings/SecurityPage';
+export { default as StorageSettingsPage } from './pages/settings/StorageSettingsPage';

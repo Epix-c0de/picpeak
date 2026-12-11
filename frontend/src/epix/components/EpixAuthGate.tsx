@@ -30,6 +30,7 @@ const navigation = [
   ['USSD', '/epix/settings/ussd'],
   ['Delivery', '/epix/settings/delivery'],
   ['Security', '/epix/settings/security'],
+  ['Storage', '/epix/settings/storage'],
 ] as const;
 
 function EpixLayout({ user }: { user: EpixUser }) {

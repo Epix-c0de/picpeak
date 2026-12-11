@@ -101,6 +101,7 @@ import {
   USSDPage,
   DeliveryPage,
   SecurityPage,
+  StorageSettingsPage,
 } from './epix';
 import EpixAuthGate from './epix/components/EpixAuthGate';
 import EpixLoginPage from './epix/pages/EpixLoginPage';
@@ -208,6 +209,7 @@ function App() {
                     <Route path="settings/ussd" element={<USSDPage />} />
                     <Route path="settings/delivery" element={<DeliveryPage />} />
                     <Route path="settings/security" element={<SecurityPage />} />
+                    <Route path="settings/storage" element={<StorageSettingsPage />} />
                   </Route>
 
                   {/* Public gallery routes */}

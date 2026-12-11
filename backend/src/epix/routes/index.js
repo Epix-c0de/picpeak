@@ -32,6 +32,7 @@ router.use('/support',       require('./support'));
 router.use('/inbox',         require('./inbox'));
 router.use('/sms',           require('./sms'));
 router.use('/settings',      require('./settings'));
+router.use('/storage',       require('./storage'));
 router.use('/analytics',     require('./analytics'));
 
 module.exports = router;

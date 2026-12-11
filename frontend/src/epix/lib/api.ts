@@ -161,6 +161,13 @@ export const epixSettings = {
   },
 };
 
+// ── Storage Settings (super-admin) ────────────────────────────────
+export const epixStorage = {
+  get: () => api.get('/epix/storage').then((r) => r.data),
+  update: (data: unknown) => api.put('/epix/storage', data).then((r) => r.data),
+  test: (data?: unknown) => api.post('/epix/storage/test', data || {}).then((r) => r.data),
+};
+
 // ── Analytics ─────────────────────────────────────────────────────
 export const epixAnalytics = {
   overview: () => api.get('/epix/analytics/overview').then((r) => r.data),
