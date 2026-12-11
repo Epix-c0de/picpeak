@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { EpixPage, EpixStatCard } from '../components/EpixPage';
-import { api } from '../../config/api';
+import { EpixPage } from '../../components/EpixPage';
+import { epixStorage } from '../../lib/api';
 import {
   HardDrive,
   Cloud,
@@ -58,8 +58,8 @@ const StorageSettingsPage: React.FC = () => {
 
   const loadConfig = useCallback(async () => {
     try {
-      const res = await api.get('/epix/storage');
-      const s = res.data.storage || {};
+      const data = (await epixStorage.get()) as { storage?: StorageConfig };
+      const s: StorageConfig = data.storage ?? { storage_backend: 'local' };
       setConfig(s);
       setKeyId(s.b2_application_key_id || '');
       setBucketName(s.b2_bucket_name || '');
@@ -91,7 +91,7 @@ const StorageSettingsPage: React.FC = () => {
       if (keyTouched && keyValue) {
         payload.b2_application_key = keyValue;
       }
-      await api.put('/epix/storage', payload);
+      await epixStorage.update(payload);
       showToast('Storage settings saved!');
       loadConfig();
     } catch (err: unknown) {
@@ -112,8 +112,8 @@ const StorageSettingsPage: React.FC = () => {
       if (bucketName) payload.b2_bucket_name = bucketName;
       if (endpoint) payload.b2_endpoint = endpoint;
 
-      const res = await api.post('/epix/storage/test', payload);
-      setTestResult(res.data);
+      const data = (await epixStorage.test(payload)) as TestResult;
+      setTestResult(data);
     } catch (err: unknown) {
       const data = (err as { response?: { data?: TestResult } })?.response?.data;
       setTestResult(data || { success: false, error: 'Request failed' });
