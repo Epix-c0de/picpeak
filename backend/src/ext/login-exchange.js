@@ -79,10 +79,12 @@ async function verifySupabaseToken(token) {
     if (!jwk) throw new Error('no JWKS key matches token kid');
   }
 
-  // RSA JWK → KeyObject; jsonwebtoken accepts a KeyObject as the key.
+  // JWK → KeyObject. Supabase may sign with RS256 or ES256 (ECDSA P-256);
+  // derive the algorithm from the JWK itself instead of hardcoding RSA.
   const key = createPublicKey({ key: jwk, format: 'jwk' });
+  const alg = jwk.alg || 'RS256';
   return jwt.verify(token, key, {
-    algorithms: ['RS256'],
+    algorithms: [alg],
     issuer: `${SUPABASE_URL}/auth/v1`
   });
 }

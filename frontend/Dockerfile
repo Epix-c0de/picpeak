@@ -26,6 +26,18 @@ RUN npm ci --legacy-peer-deps
 # Copy source files
 COPY . .
 
+# Epix build arguments — Vite statically replaces import.meta.env.VITE_* at
+# build time, and .dockerignore excludes .env*, so these must arrive as build
+# args (docker-compose.epix.yml sources them from the deployment .env).
+# Declared after COPY so the npm ci / COPY layers stay cacheable when only
+# the values change.
+ARG VITE_API_URL=/api
+ARG VITE_SUPABASE_URL
+ARG VITE_SUPABASE_ANON_KEY
+ENV VITE_API_URL=$VITE_API_URL \
+    VITE_SUPABASE_URL=$VITE_SUPABASE_URL \
+    VITE_SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY
+
 # Build the application
 RUN npm run build
 
