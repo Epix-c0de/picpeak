@@ -5,6 +5,62 @@ All notable changes to PicPeak will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.212.4](https://github.com/PicPeak/picpeak/compare/v3.212.3...v3.212.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* **quotes:** set the output VAT code of a catalogue service (stable) ([#2762](https://github.com/PicPeak/picpeak/issues/2762)) ([dea989b](https://github.com/PicPeak/picpeak/commit/dea989b23086de2548564bc6100de8caa26bf698))
+
+## [3.212.3](https://github.com/PicPeak/picpeak/compare/v3.212.2...v3.212.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **archives:** restore a gallery of any size on SQLite (stable) ([#2750](https://github.com/PicPeak/picpeak/issues/2750)) ([debe560](https://github.com/PicPeak/picpeak/commit/debe560268d4e8d091374cb315f969e53f204351))
+* **print-sales:** count a fully delivered supplier file as downloaded (stable) ([#2758](https://github.com/PicPeak/picpeak/issues/2758)) ([c5a7515](https://github.com/PicPeak/picpeak/commit/c5a75158574f891a902a78dec9190195ef094a7b))
+* **transfers:** attach any number of photos to a transfer on SQLite (stable) ([#2753](https://github.com/PicPeak/picpeak/issues/2753)) ([bf0b01d](https://github.com/PicPeak/picpeak/commit/bf0b01d8b0e9755c9d4c0aea41d51130978ca58c))
+
+## [3.212.2](https://github.com/PicPeak/picpeak/compare/v3.212.1...v3.212.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* **admin:** open the Languages section of an event's settings (stable) ([#2733](https://github.com/PicPeak/picpeak/issues/2733)) ([21f6cd9](https://github.com/PicPeak/picpeak/commit/21f6cd955855e943221238fb0ddbad65b27f9d8b))
+* **downloads:** do not finalize a zip archive that a cancel already aborted (stable) ([#2731](https://github.com/PicPeak/picpeak/issues/2731)) ([3a5004f](https://github.com/PicPeak/picpeak/commit/3a5004f7137454c17843efb112c34adb4655f44c))
+* **downloads:** share the prebuilt zip's generation across replicas (stable) ([#2738](https://github.com/PicPeak/picpeak/issues/2738)) ([bba2f75](https://github.com/PicPeak/picpeak/commit/bba2f753d648a177f04fea7a92800116a62ceac0))
+* **folders:** set the cover photo of any folder, subfolders included (stable) ([#2735](https://github.com/PicPeak/picpeak/issues/2735)) ([1c27dcd](https://github.com/PicPeak/picpeak/commit/1c27dcddf9688cd384f2a403d494c0208413fc61))
+* **restore:** move files a rolled-back restore leaves without a row out of the gallery folders (stable) ([#2740](https://github.com/PicPeak/picpeak/issues/2740)) ([5ca90cc](https://github.com/PicPeak/picpeak/commit/5ca90ccb6e55febc7f87c5a37163aff650e559be))
+* **restore:** move post-archive uploads aside in the portable restore too (stable) ([#2744](https://github.com/PicPeak/picpeak/issues/2744)) ([165eb86](https://github.com/PicPeak/picpeak/commit/165eb86d7f6f4664f06512f07f87075e95eecc0f))
+
+## [3.212.1](https://github.com/PicPeak/picpeak/compare/v3.212.0...v3.212.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** tar 8 and fast-xml-parser 5.12.1 for the image scan; node-gyp 12 (stable) ([#2724](https://github.com/PicPeak/picpeak/issues/2724)) ([5eca035](https://github.com/PicPeak/picpeak/commit/5eca03571afb13e063bc318373670804cfd1e101))
+
+## [3.212.0](https://github.com/PicPeak/picpeak/compare/v3.137.0...v3.212.0) (2026-12-04)
+
+
+### Miscellaneous
+
+* release 3.212.0 ([3bbb82e](https://github.com/PicPeak/picpeak/commit/3bbb82e524120f2c98bed98685756542c4678749))
+
+## [3.137.0](https://github.com/PicPeak/picpeak/compare/v3.136.5...v3.137.0) (2026-12-04)
+
+
+### Features
+
+* **api/v1:** list an event's upload categories via GET /events/:id/categories (stable) ([#2717](https://github.com/PicPeak/picpeak/issues/2717)) ([99a5364](https://github.com/PicPeak/picpeak/commit/99a53643f52ea52177f12d661da6bed77bf02692))
+
+
+### Bug Fixes
+
+* **gallery:** keep lightbox shortcuts out of fields and dialogs on top (stable) ([#2703](https://github.com/PicPeak/picpeak/issues/2703)) ([ec1d148](https://github.com/PicPeak/picpeak/commit/ec1d148159254995f5842f8bbf8858fee6fd831e))
+* **gallery:** quote-converted galleries open from their link; gallery logo shown to guests (stable) ([#2714](https://github.com/PicPeak/picpeak/issues/2714)) ([ce53522](https://github.com/PicPeak/picpeak/commit/ce535226462d4046aed0d28626455b0a0a712ee2))
+* **short-urls:** release a gallery's short URLs when it is deleted (stable) ([#2712](https://github.com/PicPeak/picpeak/issues/2712)) ([14f9c87](https://github.com/PicPeak/picpeak/commit/14f9c87ca926c648e54f2fff877a0d4fd61967f1))
+
 ## [3.136.5](https://github.com/PicPeak/picpeak/compare/v3.136.4...v3.136.5) (2026-11-26)
 
 

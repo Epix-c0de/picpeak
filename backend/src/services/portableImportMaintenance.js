@@ -26,13 +26,10 @@ const archive = () => require('./portableImportArchive');
 const journalPaths = () => require('./portableRestorePaths');
 
 async function withMaintenanceDatabaseAuthority(run) {
-  // Authority is established BEFORE considering compatibility with the
-  // separately introduced CRM policy. Missing request/worker authority never
-  // becomes a system actor. An immutable older build simply has no CRM layer.
+  // Authority is established BEFORE entering the trusted CRM context.
+  // Missing request/worker authority never becomes a system actor.
   await worker.assertWorkerAuthority();
-  const policyFile = path.join(__dirname, '../database/crmAccess.js');
-  if (!fs.existsSync(policyFile)) return run();
-  const { withTrustedCrmAccess } = require(policyFile);
+  const { withTrustedCrmAccess } = require('../database/crmAccess');
   if (typeof withTrustedCrmAccess !== 'function') throw new Error('Maintenance CRM capability is unavailable');
   return withTrustedCrmAccess('supervised coordinated maintenance restore', run);
 }
@@ -105,6 +102,9 @@ async function preflightRows(tables, dataDir, crossEngine, manifest) {
     for await (const batch of rowBatches(file, { allowMissing: true })) {
       rows += batch.length;
       if (batch.some(row => Object.keys(row).some(column => !known.has(column)))) throw new Error('Portable table contains an unknown target column');
+      // The load also runs repairDateOnlyColumns on pg `date` columns
+      // (replaceAllTables). It only turns a value into a plain date, which
+      // passes every check below, so preflight does not repeat it.
       let prepared = crossEngine ? helpers().coerceForTargetEngine(batch, types) : batch;
       prepared = helpers().serialiseJsonColumns(prepared, crossEngine ? new Set() : json);
       prepared = helpers().relocateStoredPaths(table, prepared, path.join(path.dirname(dataDir), 'files'));
@@ -117,12 +117,9 @@ async function preflightRows(tables, dataDir, crossEngine, manifest) {
 }
 
 async function resetDerivedQueues(trx) {
-  const optional = path.join(__dirname, 'mediaAttemptService.js');
-  if (fs.existsSync(optional)) {
-    const { resetImportedMediaAttempts } = require(optional);
-    if (typeof resetImportedMediaAttempts !== 'function') throw new Error('Media restore admission reset is unavailable');
-    await resetImportedMediaAttempts(trx);
-  }
+  const { resetImportedMediaAttempts } = require('./mediaAttemptService');
+  if (typeof resetImportedMediaAttempts !== 'function') throw new Error('Media restore admission reset is unavailable');
+  await resetImportedMediaAttempts(trx);
   if (await trx.schema.hasColumn('photos', 'face_status') && await trx.schema.hasColumn('events', 'face_recognition_enabled')) {
     await trx('photos').whereIn('event_id', trx('events').select('id')
       .where('face_recognition_enabled', formatBoolean(true))).update({
@@ -137,6 +134,73 @@ async function requiredRepairs() {
   // the new committed version fenced for retry; it is never reported rolled back.
   const tables = (await require('./picpeakExportService').listDataTables()).filter(table => !RUNTIME_TABLES.has(table));
   await helpers().resyncSequences(tables, { strict: true });
+  require('./contract/defaultTemplate').forgetEnsured();
+  await require('./pdf/uploadedFonts').migrateLegacyFont(logger);
+}
+
+// Files under events/active/ that the archive does not hold and no restored
+// row names: uploads made after the archive, hidden, under review or trashed
+// ones among them (issue 2741). The restart this restore requires would have
+// the watcher's start-up scan import each as a visible photo, so they are
+// moved to events/active/.restore-recovery/<time>/ (restoreRecovery.js, as
+// for the native restore in issue 2699). This runs under the restore's
+// database lock, after the archive's files are promoted and before the commit
+// marker: a move that fails fails the attempt, and an attempt that does not
+// commit puts every moved file back (putBackLeftovers), also after a crash.
+// What is about to move is recorded in the attempt directory before the
+// first rename. Every runtime stopped its watcher for the fence.
+const MOVED_ASIDE = 'moved-aside.json';
+const MAX_MOVE_RECORD = 256 * 1024 * 1024;
+const RECOVERY_FOLDER = /^events\/active\/\.restore-recovery\/[A-Za-z0-9-]{1,128}$/;
+const inRecovery = (folder, key) => `${folder}/${key.slice('events/active/'.length)}`;
+
+// The renames are made durable before the marker (or the end of recovery)
+// says which side is current.
+async function syncParents(keys) {
+  const root = getStoragePath();
+  const folders = new Set();
+  for (const key of keys) {
+    const parts = key.split('/');
+    for (let i = parts.length - 1; i >= 2; i--) folders.add(parts.slice(0, i).join('/'));
+  }
+  for (const folder of folders) {
+    await journalPaths().syncDirectory(path.join(root, ...folder.split('/')))
+      .catch(error => { if (error.code !== 'ENOENT') throw error; });
+  }
+}
+
+async function moveAsideLeftovers(directory, knownKeys, executor) {
+  const moves = { folder: null, keys: [] };
+  const result = await require('./restoreRecovery').moveAsideUnknownEventFiles({
+    knownKeys, executor, moves, pauseWatcher: null,
+    log: (level, message, data) => logger[level](`Portable restore: ${message}`, data),
+    beforeMove: ({ folder, keys }) => worker.writeOwnedJson(path.join(directory, MOVED_ASIDE),
+      { version: 1, folder, keys }, MAX_MOVE_RECORD),
+  });
+  await syncParents(moves.keys.flatMap(key => [key, inRecovery(moves.folder, key)]));
+  return result;
+}
+
+// For an attempt without a commit marker: every file its move-aside moved
+// goes back to its gallery folder. A recorded file that is not in the
+// recovery folder was never moved. Idempotent, so an interrupted recovery
+// can run again.
+async function putBackLeftovers(directory) {
+  let record;
+  try { record = await worker.readOwnedJson(path.join(directory, MOVED_ASIDE), MAX_MOVE_RECORD); }
+  catch (error) { if (error.code === 'ENOENT') return; throw error; }
+  if (!record || record.version !== 1 || !RECOVERY_FOLDER.test(record.folder) || !Array.isArray(record.keys)
+      || record.keys.some(key => typeof key !== 'string' || !key.startsWith('events/active/')
+        || key.split('/').some(part => !part || part === '.' || part === '..'))) throw new Error('Portable restore move-aside record is invalid');
+  const root = getStoragePath();
+  const moved = [];
+  for (const key of record.keys) {
+    try { await fsp.lstat(path.join(root, ...inRecovery(record.folder, key).split('/'))); moved.push(key); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+  await require('./restoreRecovery').moveBackRecoveredFiles({ folder: record.folder, keys: moved },
+    { log: (level, message) => logger[level](`Portable restore rollback: ${message}`) });
+  await syncParents(record.keys.flatMap(key => [key, inRecovery(record.folder, key)]));
 }
 
 async function importInMaintenanceWorker() {
@@ -222,9 +286,11 @@ async function importInMaintenanceWorker() {
       if (request.operatorId && !currentAdmin) throw new Error('Restore operator is no longer available');
       const role = currentAdmin ? await helpers().captureOperatorRole(currentAdmin.role_id, trx) : null;
       await helpers().replaceAllTables(tables, path.join(staging, 'data'), currentAdmin, role,
-        { executor: trx, crossEngine, allTables });
+        { executor: trx, crossEngine, allTables,
+          archiveLatestMigration: manifest.database ? manifest.database.latest_migration : null });
       await require('./externalRelpathFold').foldExternalRelpaths(trx, message => logger.info('Portable restore external path conversion', { message }));
       await resetDerivedQueues(trx);
+      await require('./archiveRecords').importArchiveRecords(trx, manifest.archive_records);
       await setSessionsValidAfter(cutoff, { executor: trx, refreshCache: false });
       if (generation) await generation.publish(trx);
       if (migrationRows) {
@@ -235,6 +301,8 @@ async function importInMaintenanceWorker() {
       // Under the lock the files are only renamed into place and counted.
       await journal.promote(path.join(staging, 'files'));
       await journal.verifyPromoted();
+      const recoveredFiles = worker.recoveredFilesResult(await moveAsideLeftovers(directory, new Set(files), trx));
+      await worker.writeOwnedJson(path.join(directory, 'summary.json'), { ...summary, ...(recoveredFiles && { recoveredFiles }) });
       await trx('portable_restore_commits').insert({ attempt_id: request.attemptId, format_version: 1,
         local_plan_checksum: journal.state.planChecksum, s3_namespace: s3Manifest?.namespace || null,
         s3_revision: s3Manifest?.revision || null, s3_manifest_checksum: s3Checksum,
@@ -269,7 +337,11 @@ async function recoverInMaintenanceWorker() {
         const plan = await fsp.lstat(path.join(directory, 'plan.ndjson')).catch(missing => { if (missing.code !== 'ENOENT') throw missing; return null; });
         if (state || plan) throw new Error('Restore journal staging evidence is missing');
       }
-      if (!marker) { if (journal) await journal.rollback(); return; }
+      if (!marker) {
+        if (journal) await journal.rollback();
+        await putBackLeftovers(directory);
+        return;
+      }
       if (!journal || marker.format_version !== 1 || marker.options_digest !== request.optionsDigest
           || marker.local_plan_checksum !== journal.state.planChecksum) throw new Error('Matching restore commit marker is invalid');
     }, pg ? { isolationLevel: 'read committed' } : undefined);
@@ -298,4 +370,4 @@ async function recoverInMaintenanceWorker() {
   });
 }
 
-module.exports = { importInMaintenanceWorker, recoverInMaintenanceWorker, preflightRows };
+module.exports = { importInMaintenanceWorker, recoverInMaintenanceWorker, preflightRows, moveAsideLeftovers, putBackLeftovers };

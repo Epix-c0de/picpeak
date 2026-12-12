@@ -20,16 +20,24 @@ const os = require('os');
 const crypto = require('crypto');
 const archiver = require('archiver');
 const { db } = require('../database/db');
-const watermarkService = require('./watermarkService');
+const { applyPhotoVisibilityFilter, livePhotos, wherePhotoProcessed } = require('../utils/photoVisibility');
 const { resolvePhotoStorageKey, resolvePhotoFilePath } = require('./photoResolver');
 const { getStorage } = require('./storage');
-const { getUseOriginalFilenames, getZipEntryNames } = require('./downloadFilenameService');
+const { getUseOriginalFilenames, getZipEntryNames, zipEntryPath, zipEntryDateFor } = require('./downloadFilenameService');
 const { uniquifyZipNames } = require('../utils/filenameSanitizer');
-const { renderPhotoForDownload, renderedDownloadType } = require('./downloadRendition');
+const { getInstanceTimeZone } = require('../utils/galleryExpiry');
+const {
+  renderPhotoForDownload, renderPreviewForDownload, previewDownloadName, renderedDownloadType, resolveWatermarkSettings, isVideo,
+} = require('./downloadRendition');
+const { isGalleryPriced, resolveForcedWatermarkSettingsForPhoto } = require('../modules/photoSales/priceRules');
 const { resolveEventDownloadPolicy } = require('../utils/downloadResolutions');
 const logger = require('../utils/logger');
+const dependencyHealth = require('./dependencyHealth');
 
 const DEBOUNCE_MS = 5000;
+// How often a generation write is tried before the invalidation gives up on
+// it and removes the published archive regardless (issue 2698).
+const GENERATION_WRITE_ATTEMPTS = 3;
 
 // Prefix of the per-build tmp directory, and how long an unowned one must sit
 // untouched before the startup sweep treats it as the remains of an
@@ -163,10 +171,89 @@ class DownloadZipService {
   }
 
   /**
-   * Relative storage key for the cached zip.
+   * Relative storage key for the cached zip of a generation (issue 2698).
+   * Each generation has a key of its own, so a build that lost the race to
+   * an invalidation never overwrites, or deletes, the archive of a newer
+   * one; two builds of the same generation write the same bytes. Without a
+   * generation: the single key every version before that published to.
    */
-  getCacheKey(slug) {
-    return path.posix.join('events/active', slug, '.download-cache', 'all.zip');
+  getCacheKey(slug, generation) {
+    const name = generation === undefined ? 'all.zip' : `all-${generation}.zip`;
+    return path.posix.join('events/active', slug, '.download-cache', name);
+  }
+
+  // The key a row's download_zip_path points at: a key in the event's own
+  // cache folder as written, anything else as the old fixed key.
+  _publishedKey(event) {
+    const dir = path.posix.dirname(this.getCacheKey(event.slug));
+    const stored = event.download_zip_path;
+    return typeof stored === 'string' && stored.startsWith(`${dir}/`) ? stored : this.getCacheKey(event.slug);
+  }
+
+  /**
+   * Move the event's shared generation on (issue 2698). The in-process
+   * version only reaches builds of this process; a build on another replica
+   * publishes only while the generation it read at its start is still the
+   * row's. A failed write (SQLITE_BUSY, a dropped connection) is retried
+   * briefly; resolves false when it never landed, and the caller then treats
+   * whatever is published as stale.
+   */
+  async _bumpGeneration(eventId) {
+    return this._retryWrite(() => this._writeGeneration(eventId), { eventId });
+  }
+
+  async _retryWrite(write, context) {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await write();
+        return true;
+      } catch (err) {
+        if (attempt >= GENERATION_WRITE_ATTEMPTS) {
+          logger.warn('downloadZipService: could not move the archive generation on', { ...context, error: err.message });
+          return false;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
+      }
+    }
+  }
+
+  // The increment itself (a seam for tests that inject a failed write).
+  _writeGeneration(eventId) {
+    return db('events').where({ id: eventId }).increment('download_zip_generation', 1);
+  }
+
+  /**
+   * Delete the event's prebuilt zips of generations below `below`, and the
+   * old fixed key, except `keep` (issue 2698). Catches what clearing a row
+   * without its object leaves behind: a delete that failed, a process that
+   * died between upload and publication, a migration that cleared the row.
+   * A key of the current generation or later may be a build in flight on
+   * another replica and is never touched.
+   */
+  async sweepArchives(slug, { below = Infinity, keep = null } = {}) {
+    const storage = getStorage();
+    for (const key of await this.archiveKeys(slug)) {
+      if (key === keep) continue;
+      const generation = /^all-(\d+)\.zip$/.exec(path.posix.basename(key));
+      if (generation && !(Number(generation[1]) < below)) continue;
+      await storage.delete(key).catch((err) =>
+        logger.warn('downloadZipService: could not delete a stale pre-zip', { key, error: err.message })
+      );
+    }
+  }
+
+  // Every prebuilt zip stored for the event, of any generation.
+  async archiveKeys(slug) {
+    const dir = path.posix.dirname(this.getCacheKey(slug));
+    const entries = await getStorage().list(dir);
+    return entries.map((entry) => entry.key).filter((key) =>
+      path.posix.dirname(key) === dir && /^all(-\d+)?\.zip$/.test(path.posix.basename(key)));
+  }
+
+  // Whether `generation` is still the event's current one.
+  async _isCurrent(eventId, generation) {
+    const row = await db('events').where({ id: eventId }).first('download_zip_generation');
+    return !!row && Number(row.download_zip_generation) === generation;
   }
 
   /**
@@ -184,11 +271,11 @@ class DownloadZipService {
       if (!event || !event.download_zip_path) return null;
 
       const storage = getStorage();
-      const key = this.getCacheKey(event.slug);
+      const key = this._publishedKey(event);
       const stat = await storage.stat(key);
       if (!stat) {
-        // File gone — clear stale DB record
-        await db('events').where({ id: eventId }).update({
+        // File gone — clear stale DB record, unless a newer one replaced it.
+        await db('events').where({ id: eventId, download_zip_path: event.download_zip_path }).update({
           download_zip_path: null,
           download_zip_generated_at: null,
         });
@@ -303,26 +390,22 @@ class DownloadZipService {
       // download-all fast path), so it must exclude hidden/client-only
       // photos — NULL visibility counts as visible (pre-migration rows).
       // PIN-clients bypass this cache and stream a full archive instead.
-      const photos = await db('photos')
-        .where({ event_id: eventId })
-        .where(function () {
-          this.where('visibility', 'visible').orWhereNull('visibility');
-        })
+      // Photos still processing (or failed) are not in the gallery list either.
+      // The selection only (issue 2356), as an ordinary guest sees it.
+      // Edited photos go in as their edited render, drawn with
+      // their entry below; saving an edit invalidates this archive
+      // (photoEdits.applyPhoto).
+      const photoEdits = require('./photoEdits');
+      const photos = await applyPhotoVisibilityFilter(wherePhotoProcessed(livePhotos(db))
+        .where({ event_id: eventId }), 'guest')
         .select('*')
         .orderBy('type', 'asc')
         .orderBy('uploaded_at', 'desc');
 
       if (photos.length === 0) return { success: false, error: 'No photos' };
 
-      // Watermark logic (same as gallery.js download-all)
-      const watermarkSettings = await watermarkService.getWatermarkSettings();
-      const eventWatermarkEnabled = event.watermark_downloads === true || event.watermark_downloads === 1;
-      const shouldApplyWatermark = (watermarkSettings && watermarkSettings.enabled) || eventWatermarkEnabled;
-      const effectiveSettings = shouldApplyWatermark ? {
-        ...watermarkSettings,
-        enabled: true,
-        text: event.watermark_text || watermarkSettings?.text || 'Protected',
-      } : null;
+      // Same watermark rule as the streamed download-all.
+      const effectiveSettings = await resolveWatermarkSettings(event);
 
       // The cached archive is built AT the gallery's standard resolution
       // (#858) — 'original' keeps the historical behaviour. Any change to the
@@ -330,7 +413,10 @@ class DownloadZipService {
       // cached archive always matches the currently configured size.
       const { standardBox } = await resolveEventDownloadPolicy(event);
 
-      const finalKey = this.getCacheKey(event.slug);
+      // Read with the event, before the photo set: an invalidation after
+      // this moves the generation on, and the publication below then fails.
+      const generation = Number(event.download_zip_generation) || 0;
+      const finalKey = this.getCacheKey(event.slug, generation);
 
       tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), BUILD_DIR_PREFIX));
       this.liveTmpDirs.add(tmpDir);
@@ -339,7 +425,9 @@ class DownloadZipService {
       // #493: resolve display filenames (with collision suffix) before the
       // streaming starts so the loop just indexes the precomputed array.
       const useOriginal = await getUseOriginalFilenames();
-      const entryNames = getZipEntryNames(photos, useOriginal);
+      const entryNames = getZipEntryNames(photos.map(photoEdits.namedAsDelivered), useOriginal);
+      // The studio's zone for a video's instant (issue 2705), read once.
+      const timeZone = await getInstanceTimeZone();
       // A converted entry takes the new format's extension, which can give it
       // the name of another entry: uniquify the final names as they ship.
       const finalNames = new Map();
@@ -384,26 +472,54 @@ class DownloadZipService {
 
         const addPhotos = async () => {
           for (let i = 0; i < photos.length; i += 1) {
-            const photo = photos[i];
             // Check if build was invalidated
             if (cancelled) return;
             if (this.versions.get(eventId) !== version) {
               return failBuild(new Error('Build invalidated'));
             }
-
+            const listed = photos[i];
             const entryName = entryNames[i];
-            let archiveName;
-            if (hasMultipleTypes) {
-              const folderName = photo.type === 'individual' ? 'Individual Photos' : 'Collages';
-              archiveName = path.join(folderName, entryName);
-            } else {
-              archiveName = entryName;
+            const archiveName = zipEntryPath(listed, entryName, hasMultipleTypes);
+
+            // Photo sales: before the checkout every photo of a priced
+            // gallery ships only as the watermarked low-quality preview, of
+            // the applied revision; free photos and non-priced galleries keep
+            // the historical build unchanged. Videos have no preview tier.
+            if (isGalleryPriced(event) && !isVideo(listed)) {
+              try {
+                const photoSettings = await resolveForcedWatermarkSettingsForPhoto(event, listed);
+                const preview = await renderPreviewForDownload(listed, photoSettings);
+                // No preview means no photo: the original must never stand in.
+                if (!preview) throw new Error('No sales preview of this photo');
+                archive.append(preview.buffer, {
+                  name: finalName(previewDownloadName(archiveName, preview.extension)),
+                  date: await zipEntryDateFor(listed, timeZone),
+                });
+              } catch (err) {
+                logger.warn('Skipping photo in pre-zip', { photoId: listed.id, error: err.message });
+              }
+              continue;
+            }
+
+            // An edited photo as its render, drawn here when missing; one that
+            // cannot be rendered is skipped below, never shipped as its original.
+            const photo = await photoEdits.deliveredForArchive(listed);
+            if (!photo) {
+              logger.warn('Skipping photo in pre-zip', { photoId: listed.id, error: 'its edit could not be rendered' });
+              continue;
             }
 
             // External-mode photos still live on local disk; managed photos go
             // through the storage backend. resolvePhotoStorageKey returns null
             // for external, in which case fall back to resolvePhotoFilePath.
             const storageKey = resolvePhotoStorageKey(event, photo);
+            // A file that is not there is skipped, like a source that cannot
+            // be rendered: a lazy local read would fail the whole archive
+            // after it started.
+            if (storageKey && storage.kind() === 'local' && !(await storage.stat(storageKey).catch(() => null))) {
+              logger.warn('Skipping photo in pre-zip', { photoId: photo.id, error: 'missing in storage' });
+              continue;
+            }
 
             // Resize to the gallery's standard resolution (#858) and/or
             // watermark. Returns null when neither applies, so an
@@ -419,7 +535,7 @@ class DownloadZipService {
 
             if (rendered) {
               // A capped HEIC/AVIF/RAW comes back as JPEG: name it so.
-              archive.append(rendered, { name: finalName(renderedDownloadType(rendered, photo, archiveName).name) });
+              archive.append(rendered, { name: finalName(renderedDownloadType(rendered, photo, archiveName).name), date: await zipEntryDateFor(photo, timeZone) });
             } else if (storageKey) {
               await waitForReadSlot();
               if (cancelled) return;
@@ -431,21 +547,25 @@ class DownloadZipService {
                 if (cancelled) return;
                 return failBuild(new Error('Build invalidated'));
               }
-              archive.append(trackRead(stream), { name: finalName(archiveName) });
+              archive.append(trackRead(stream), { name: finalName(archiveName), date: await zipEntryDateFor(photo, timeZone) });
             } else {
               const filePath = resolvePhotoFilePath(event, photo);
-              archive.file(filePath, { name: finalName(archiveName) });
+              archive.file(filePath, { name: finalName(archiveName), date: await zipEntryDateFor(photo, timeZone) });
             }
           }
 
-          archive.finalize();
+          // A cancel that landed during the last photo's await has already
+          // aborted the archive; finalize() would reject with ABORTED.
+          if (cancelled) return;
+          archive.finalize().catch(failBuild);
         };
 
         addPhotos().catch(failBuild);
       });
 
-      // Check version again — another invalidation may have arrived
-      if (this.versions.get(eventId) !== version) {
+      // Check version again — another invalidation may have arrived, here or
+      // on another replica: no upload of an archive nobody will publish.
+      if (this.versions.get(eventId) !== version || !(await this._isCurrent(eventId, generation))) {
         return { success: false, error: 'Build invalidated' };
       }
 
@@ -464,10 +584,26 @@ class DownloadZipService {
 
       const stat = await storage.stat(finalKey);
 
-      await db('events').where({ id: eventId }).update({
-        download_zip_path: finalKey,
-        download_zip_generated_at: new Date(),
-      });
+      // Published only while the generation is still the one this build
+      // read (issue 2698): an invalidation on any replica moved it on, and
+      // this archive holds the photo set from before that change. Its key
+      // belongs to that old generation, so deleting it touches no newer
+      // archive.
+      const won = Number(await db('events')
+        .where({ id: eventId, download_zip_generation: generation })
+        .update({
+          download_zip_path: finalKey,
+          download_zip_generated_at: new Date().toISOString(),
+        })) > 0;
+      if (!won) {
+        await storage.delete(finalKey).catch(() => {});
+        return { success: false, error: 'Build invalidated' };
+      }
+      // The archive this one replaces, if its cleanup has not removed it,
+      // older ones nothing points at any more, and the old fixed key.
+      await this.sweepArchives(event.slug, { below: generation, keep: finalKey }).catch((err) =>
+        logger.warn('downloadZipService: stale pre-zip sweep failed', { eventId, error: err.message })
+      );
 
       // The stat and the row write are awaits too: an invalidate() landing
       // in either window has run its cleanup already, and the write above
@@ -529,9 +665,11 @@ class DownloadZipService {
 
     // Fire-and-forget cleanup — tracked until it settles, so generateZip can
     // wait for it instead of publishing underneath it. A second invalidate()
-    // keeps the first one's cleanup in the tracked promise.
+    // keeps the first one's cleanup in the tracked promise. The shared
+    // generation moves on first, so a build on another replica cannot
+    // publish after the cleanup looked at the row.
     const previous = this.pendingCleanups.get(eventId);
-    const run = this._cleanup(eventId).catch(err =>
+    const run = this._bumpGeneration(eventId).then((bumped) => this._cleanup(eventId, { all: !bumped })).catch(err =>
       logger.warn('downloadZipService.invalidate cleanup error', { eventId, error: err.message })
     );
     const tracked = Promise.all([previous, run]).then(() => {
@@ -544,11 +682,71 @@ class DownloadZipService {
       this.debounceTimers.delete(eventId);
       // Through the cap (#1399): invalidateAll arms every one of these in the
       // same tick, so without it they all start building together.
-      this._withRegenSlot(() => this.generateZip(eventId)).catch(err =>
+      this._withRegenSlot(() => {
+        // Checked once the slot is free, not when the timer fires: a rebuild
+        // can wait behind others for a while. While paused it waits for the
+        // next download, which streams or rebuilds it; a running build ends.
+        if (dependencyHealth.evaluate('downloads.archive').paused) return undefined;
+        return this.generateZip(eventId);
+      }).catch(err =>
         logger.warn('downloadZipService debounced regen error', { eventId, error: err.message })
       );
     }, DEBOUNCE_MS);
     this.debounceTimers.set(eventId, newTimer);
+  }
+
+  /**
+   * invalidate(), only when this event has an archive to drop: one published,
+   * or one being built from a photo set read before the caller's change. A
+   * build that starts after the change reads it, so nothing else is stale.
+   * For per-photo callers (processing finished), so a large upload does not
+   * run a cleanup and re-arm the rebuild for every photo. The shared
+   * generation moves on every time, before the row is read: a build on
+   * another replica is in neither place (issue 2698).
+   */
+  async invalidateIfBuilt(eventId) {
+    await this._bumpGeneration(eventId);
+    if (this.activeBuilds.has(eventId)) return this.invalidate(eventId);
+    const row = await db('events').where({ id: eventId }).first('download_zip_path');
+    if (row && row.download_zip_path) this.invalidate(eventId);
+  }
+
+  /**
+   * Invalidate the archives a change of the studio's time zone re-dates
+   * (issue 2705): those holding a video whose entry shows its instant in
+   * that zone, as it has no recorded clock of its own. Builds in flight are
+   * taken before the query, as in invalidateAll.
+   */
+  async invalidateZonedVideoArchives() {
+    const building = [...this.activeBuilds.keys()];
+    // Live rows only: a trashed video is in no archive. Every such event, so
+    // the generation of each moves on: another replica may be building one
+    // that has no archive yet (issue 2698).
+    const rows = await livePhotos(db)
+      .join('events', 'photos.event_id', 'events.id')
+      .where(function () {
+        this.where('photos.media_type', 'video').orWhere('photos.type', 'video')
+          .orWhere('photos.mime_type', 'like', 'video/%');
+      })
+      .whereNotNull('photos.captured_at')
+      .where(function () {
+        this.whereNull('photos.captured_at_wall').orWhere('photos.captured_at_wall', '');
+      })
+      .distinct('photos.event_id', 'events.download_zip_path');
+    const ids = rows.map((row) => row.event_id);
+    if (ids.length) await this._bumpGenerations(ids);
+    for (const { event_id: eventId, download_zip_path: zipPath } of rows) {
+      if (zipPath || building.includes(eventId)) this.invalidate(eventId);
+    }
+  }
+
+  // _bumpGeneration for many events in one statement; all of them without ids.
+  async _bumpGenerations(ids) {
+    await this._retryWrite(() => {
+      const query = db('events');
+      if (ids) query.whereIn('id', ids);
+      return query.increment('download_zip_generation', 1);
+    }, { events: ids ? ids.length : 'all' });
   }
 
   /**
@@ -563,6 +761,8 @@ class DownloadZipService {
       // while the SELECT runs leaves activeBuilds and writes the row after
       // the query read it, so it would be in neither set afterwards.
       const building = [...this.activeBuilds.keys()];
+      // Every event: a build on another replica has no row to find yet.
+      await this._bumpGenerations();
       const events = await db('events')
         .whereNotNull('download_zip_path')
         .select('id');
@@ -585,22 +785,34 @@ class DownloadZipService {
       clearTimeout(timer);
       this.debounceTimers.delete(eventId);
     }
-    await this._cleanup(eventId);
+    await this._bumpGeneration(eventId);
+    await this._cleanup(eventId, { all: true });
+    try {
+      const event = await db('events').where({ id: eventId }).first('slug', 'download_zip_generation');
+      if (event) await this.sweepArchives(event.slug, { below: Number(event.download_zip_generation) || 0 });
+    } catch (err) {
+      logger.warn('downloadZipService.cleanup sweep error', { eventId, error: err.message });
+    }
   }
 
-  async _cleanup(eventId) {
+  // Runs after the generation moved on. An archive of the current generation
+  // was built after that, by a replica that read the change: an invalidation
+  // leaves it alone, and the row is cleared only while it still points at
+  // the archive removed here. `all` (cleanup(), or an invalidation whose
+  // generation write failed) removes whatever is there.
+  async _cleanup(eventId, { all = false } = {}) {
     try {
-      const storage = getStorage();
       const event = await db('events')
         .where({ id: eventId })
-        .select('slug', 'download_zip_path')
+        .select('slug', 'download_zip_path', 'download_zip_generation')
         .first();
+      if (!event || !event.download_zip_path) return;
 
-      if (event && event.download_zip_path) {
-        await storage.delete(this.getCacheKey(event.slug)).catch(() => {});
-      }
+      const key = this._publishedKey(event);
+      if (!all && key === this.getCacheKey(event.slug, Number(event.download_zip_generation) || 0)) return;
+      await getStorage().delete(key).catch(() => {});
 
-      await db('events').where({ id: eventId }).update({
+      await db('events').where({ id: eventId, download_zip_path: event.download_zip_path }).update({
         download_zip_path: null,
         download_zip_generated_at: null,
       });

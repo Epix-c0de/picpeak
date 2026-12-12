@@ -21,7 +21,12 @@ const path = require('path');
 // into the working tree.
 process.env.STORAGE_PATH = path.join(os.tmpdir(), 'picpeak-cascade-storage-test');
 
-const mockStorage = { delete: jest.fn().mockResolvedValue(undefined) };
+// An S3-like backend: no folder for fs.rm to sweep, a prefix listing instead.
+const mockStorage = {
+  delete: jest.fn().mockResolvedValue(undefined),
+  kind: () => 's3',
+  list: jest.fn(async () => []),
+};
 
 const mockEvent = {
   id: 42,
@@ -106,6 +111,7 @@ function mockMakeDb() {
         }
         return [];
       },
+      update: async () => 1,
       del: async () => {
         if (name === 'photos') mockPhotoRowsDeleted = true;
         if (name === 'download_jobs') mockJobRowsDeleted = true;
@@ -114,9 +120,9 @@ function mockMakeDb() {
     };
     return chain;
   };
-  // #1132 guards the merge-dismissals delete behind a hasTable check.
-  table.schema = { hasTable: async (t) => t === 'download_jobs' };
   table.transaction = async (cb) => cb(table);
+  // The cascade reads the engine to decide whether to take the event row lock.
+  table.client = { config: { client: 'sqlite3' } };
   return table;
 }
 
@@ -127,6 +133,12 @@ jest.mock('../../src/database/db', () => ({
 
 // This suite checks storage cleanup; reference history is exercised against
 // real databases in accountingHistoryReferences.test.js.
+// The archive claim (issue 2012) is exercised in archiveSingleJob.test.js.
+jest.mock('../../src/services/archiveService', () => ({
+  claimArchive: async () => ({ release: async () => {} }),
+  supersededArchives: async () => [],
+  legacyArchiveKeys: async () => [],
+}));
 jest.mock('../../src/services/accountingHistory', () => ({
   deleteWithAccountingHistory: (conn, table, where) => conn(table).where(where).del(),
 }));
@@ -140,6 +152,7 @@ const { deleteEventCascade } = require('../../src/routes/adminEvents/helpers');
 describe('deleteEventCascade — storage cleanup', () => {
   beforeEach(() => {
     mockStorage.delete.mockClear();
+    mockStorage.list.mockClear();
     mockPhotoRowsDeleted = false;
     mockJobRowsDeleted = false;
     mockSharedDerivatives = [];
@@ -172,6 +185,25 @@ describe('deleteEventCascade — storage cleanup', () => {
     ]));
   });
 
+  it('never unlinks a file outside storage for a row whose archive key climbs out', async () => {
+    // A raw path.join(STORAGE_PATH, '../x') reaches the parent directory; the
+    // storage backend is the only thing allowed to remove an archive, and it
+    // refuses such a key.
+    const fs = require('fs');
+    const outside = path.join(process.env.STORAGE_PATH, '..', 'cascade-outside.zip');
+    fs.mkdirSync(path.dirname(outside), { recursive: true });
+    fs.writeFileSync(outside, 'zip');
+    const original = mockEvent.archive_path;
+    mockEvent.archive_path = '../cascade-outside.zip';
+    try {
+      await deleteEventCascade(42, { id: 1, username: 'admin' });
+      expect(fs.existsSync(outside)).toBe(true);
+    } finally {
+      mockEvent.archive_path = original;
+      fs.rmSync(outside, { force: true });
+    }
+  });
+
   it('deletes the download caches, which only fs.rm ever covered', async () => {
     await deleteEventCascade(42, { id: 1, username: 'admin' });
 
@@ -184,6 +216,22 @@ describe('deleteEventCascade — storage cleanup', () => {
       'events/active/other-demo-2026-01-01/.download-cache/all.zip',
       'events/active/other-demo-2026-01-01/.download-cache/job-abc123.zip',
     ]));
+  });
+
+  it('deletes every generation of the download-all zip, not only the one the row names (issue 2698)', async () => {
+    const dir = 'events/active/other-demo-2026-01-01/.download-cache';
+    mockStorage.list.mockResolvedValueOnce([
+      { key: `${dir}/all-0.zip` }, { key: `${dir}/all-7.zip` }, { key: `${dir}/all.zip` },
+      { key: `${dir}/job-abc123.zip` }, { key: `${dir}/notes.txt` },
+    ]);
+
+    await deleteEventCascade(42, { id: 1, username: 'admin' });
+
+    const deleted = mockStorage.delete.mock.calls.map(([key]) => key);
+    expect(mockStorage.list).toHaveBeenCalledWith(dir);
+    expect(deleted).toEqual(expect.arrayContaining([`${dir}/all-0.zip`, `${dir}/all-7.zip`, `${dir}/all.zip`]));
+    expect(deleted).not.toContain(`${dir}/notes.txt`);
+    expect(deleted).toEqual([...new Set(deleted)]);
   });
 
   it('leaves a derivative alone when another event still points at it', async () => {

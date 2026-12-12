@@ -1,10 +1,11 @@
 const fs = require('fs').promises;
 const path = require('path');
-const crypto = require('crypto');
 const zlib = require('zlib');
 const { pipeline } = require('stream/promises');
 const { Transform } = require('stream');
 const { createReadStream, createWriteStream, constants: fsConstants } = require('fs');
+const { sha256File } = require('../utils/fileChecksum');
+const { getStoragePath } = require('../config/storage');
 const { spawnAsync, spawnToFile } = require('../utils/safeExec');
 const { prepareDump, loadPreparedDump } = require('../utils/pgDumpLoad');
 const { liveSqliteArgs } = require('../utils/sqliteCli');
@@ -59,7 +60,7 @@ async function getConfiguredBackupRoots(trustedRoot) {
   } catch (_) {
     // best effort — fall through to whatever roots we already have
   }
-  for (const extra of (process.env.RESTORE_ALLOWED_ROOTS || '').split(':')) {
+  for (const extra of (process.env.RESTORE_ALLOWED_ROOTS || '').split(path.delimiter)) {
     if (extra.trim()) roots.push(extra.trim());
   }
   return roots.map((r) => path.resolve(r));
@@ -101,13 +102,7 @@ async function verifyDatabaseDumpChecksum(dumpPath, expectedChecksum, warn = () 
     warn('Backup manifest records no database dump checksum; the dump was restored without verification');
     return { verified: false };
   }
-  const actual = await new Promise((resolve, reject) => {
-    const hash = crypto.createHash('sha256');
-    createReadStream(dumpPath)
-      .on('data', (chunk) => hash.update(chunk))
-      .on('end', () => resolve(hash.digest('hex')))
-      .on('error', reject);
-  });
+  const actual = await sha256File(dumpPath);
   if (actual !== expected) {
     throw new Error(
       'The database dump does not match the checksum recorded in the backup manifest. ' +
@@ -517,7 +512,7 @@ const os = require('os');
  * - Detailed logging of every action
  * - Dry-run mode for testing
  * - Multiple restore options (full, database-only, files-only, selective)
- * - S3 support with resume capability
+ * - Local, S3 and rsync restore sources
  * - Post-restore verification
  * 
  * @class RestoreService
@@ -528,6 +523,8 @@ class RestoreService {
     this.currentProgress = null;
     this.restoreLog = [];
     this.preRestoreBackupPath = null;
+    // What moveAsideUnknownFiles moved this run, for the rollback.
+    this.recoveryMoves = null;
     // Snapshot of operator-meta settings (e.g. `restore_allow_force`)
     // captured by performDatabaseRestore BEFORE the DROP DATABASE.
     // Drained by restore() AFTER post-restore verification passes so
@@ -590,6 +587,7 @@ class RestoreService {
     this.preservedMetaSnapshot = [];  // reset per run
     this.remoteStageDir = null;
     this.preRestoreBackupPath = null;
+    this.recoveryMoves = null;
     // Set when the rollback failed: the safety backup is then the operator's
     // way back, so the cleanup below leaves it in place.
     let keepPreRestoreBackup = false;
@@ -763,6 +761,8 @@ class RestoreService {
         break;
       case 'database':
         restoreResult = await this.performDatabaseRestore(localBackupPath, manifest, options);
+        // The rows are rolled back here too, the files stay: see moveAsideUnknownFiles.
+        restoreResult.recoveredFiles = await this.moveAsideUnknownFiles(manifest);
         needsFaceRequeue = true;
         break;
       case 'files':
@@ -781,12 +781,13 @@ class RestoreService {
       
       if (!verification.isValid) {
         this.log('error', 'Post-restore verification failed', { errors: verification.errors });
-        // Attempt rollback
-        if (this.preRestoreBackupPath) {
-          await this.attemptRollback(this.preRestoreBackupPath);
-        }
+        // Rolled back once, by the catch below (it rolled back twice when
+        // this called attemptRollback as well).
         throw new Error(`Post-restore verification failed: ${verification.errors.join(', ')}`);
       }
+
+      // Step 7-renditions: see markRestoredRenditions.
+      await this.markRestoredRenditions(options, restoreResult);
 
       // Step 7a: every admin, customer and gallery JWT issued before the
       // identity tables were replaced must stop authenticating — a numeric
@@ -866,8 +867,8 @@ class RestoreService {
       // Not acceptable per the "backup must restore completely even
       // when new features have been added in the meantime" contract.
       //
-      // Implementation: shell out to `npm run migrate:safe`, which is
-      // the EXACT script wait-for-db.sh runs on boot. Running it as a
+      // Implementation: run migrations/run-migrations-safe.js (the
+      // `migrate:safe` script) in a `node` subprocess. Running it as a
       // subprocess means no risk to our reinit'd pool (subprocess gets
       // its own knex instance, destroys it on exit; our parent pool
       // is untouched). Idempotent — migrations already applied are
@@ -908,6 +909,17 @@ class RestoreService {
       // Step 7d: see holdForPendingMigrations.
       const migrationsPending = migrationsApplied ? null : await this.holdForPendingMigrations();
 
+      // The restored rows may be at rendition_version 0 (a pre-311 database
+      // the migration above just set back, or legacy rows the backup carried)
+      // and the boot-time refresh has long finished (issue 2096).
+      if ((options.restoreType === 'full' || options.restoreType === 'database') && migrationsApplied) {
+        try {
+          require('./renditionRefresh').requestPass();
+        } catch (err) {
+          this.log('warn', `Could not schedule the rendition refresh: ${err.message}`);
+        }
+      }
+
       // Documents the source read from its legacy root (<cwd>/storage) were
       // backed up under a storage-relative path; point their rows at it once
       // both the rows and the files are back (legacyStoredFiles.js).
@@ -917,7 +929,6 @@ class RestoreService {
       if (manifest.metadata && manifest.metadata.stored_path_map) {
         try {
           const { applyStoredPathMap, holdsBytes } = require('../utils/legacyStoredFiles');
-          const { getStoragePath } = require('../config/storage');
           const root = getStoragePath();
           const sums = manifest.metadata.stored_path_sha256 || {};
           // Only where the backed-up bytes are actually there: after a partial
@@ -930,6 +941,20 @@ class RestoreService {
           if (updated) this.log('info', `Pointed ${updated} restored document path(s) at their backed-up location`);
         } catch (err) {
           this.log('warn', `Updating restored document paths failed: ${err.message}`);
+        }
+      }
+
+      // The standard contract template was checked against the database
+      // this restore replaced (#1445).
+      require('./contract/defaultTemplate').forgetEnsured();
+      // A restored profile may still carry the retired PDF font path (#1445);
+      // the renderer no longer reads it, so move it into the uploaded fonts
+      // now rather than at the next restart.
+      if (migrationsApplied) {
+        try {
+          await require('./pdf/uploadedFonts').migrateLegacyFont();
+        } catch (err) {
+          this.log('warn', `Moving the restored custom PDF font failed: ${err.message}`);
         }
       }
 
@@ -977,6 +1002,11 @@ class RestoreService {
         });
         await this.sendRestoreNotification('failed', { restoreType: options.restoreType, error });
         this.log('error', error, { migrationsPending });
+        if (require('./restoreRecovery').watcherHeld()) {
+          // On a schema that lags this version, imports would fail; the
+          // restart that runs the migrations starts it.
+          this.log('warn', 'The file watcher stays stopped until the backend restarts with the migrations applied');
+        }
         return {
           success: false,
           migrationsPending,
@@ -988,6 +1018,20 @@ class RestoreService {
           preRestoreBackup: this.preRestoreBackupPath,
           logs: this.restoreLog
         };
+      }
+
+      // Verified, migrated and done, with the gallery folders sorted in this
+      // run: the watcher held by this run or an earlier failed one can scan
+      // them again. A files-only or selective restore sorted nothing.
+      // Not while files were left in place (links in the gallery folders):
+      // its scan would publish them at once.
+      const leftovers = restoreResult && restoreResult.recoveredFiles && restoreResult.recoveredFiles.unmovedLeftovers;
+      if (leftovers && leftovers.files.length > 0) {
+        this.log('warn', `Auto-import stays off in this process: ${leftovers.count} file(s) the backup does not hold `
+          + 'were left in the gallery folders because they hold links. Move them out of events/active/ (listed in the '
+          + 'restore result) before the backend restarts, or its start-up scan imports them as visible photos.');
+      } else if (this.recoveryMoves) {
+        await this.resumeHeldWatcher('after the restore');
       }
 
       // Update restore run record
@@ -1075,6 +1119,19 @@ class RestoreService {
       } else {
         this.log('warn', 'No pre-restore backup available — cannot auto-rollback. ' +
           'Destination may be in a partial state. Verify business-docs/ and the DB before retrying.');
+      }
+
+      // The watcher stopped by a move-aside that failed (issue 2699) starts
+      // again only once the rollback has brought the rows back: before, its
+      // scan would publish the files still in the gallery folders.
+      // Only the run that stopped it: rolling back a later run returns to the
+      // state the earlier failed one left, files without rows included.
+      if (rollbackSucceeded && this.recoveryMoves && this.recoveryMoves.heldWatcher) {
+        await this.resumeHeldWatcher('after the rollback');
+      } else if (require('./restoreRecovery').watcherHeld()) {
+        this.log('error', 'The file watcher stays stopped: files the backup does not hold may still be in the gallery '
+          + 'folders without a row. Move them out of storage/events/active/ (the restore error names them) before '
+          + 'restarting the backend, or its start-up scan imports them as visible photos.');
       }
 
       // Update restore run record. We persist BOTH the original
@@ -1303,7 +1360,7 @@ class RestoreService {
    */
   async checkDiskSpace(manifest, options) {
     try {
-      const storagePath = process.env.STORAGE_PATH || path.join(__dirname, '../../../storage');
+      const storagePath = getStoragePath();
 
       // Calculate required space (with 20% buffer)
       let requiredBytes = 0;
@@ -1411,7 +1468,7 @@ class RestoreService {
       // Backup files
       if (options.restoreType === 'full' || options.restoreType === 'files' || options.restoreType === 'selective') {
         this.log('info', 'Backing up current files...');
-        const storagePath = process.env.STORAGE_PATH || path.join(__dirname, '../../../storage');
+        const storagePath = getStoragePath();
         const filesBackupPath = path.join(backupPath, 'files.tar.gz');
 
         if (options.restoreType === 'selective') {
@@ -1504,7 +1561,7 @@ class RestoreService {
     remoteStage.space = await rsyncRestore.assertStagingSpace(remoteStage.dir, plan.bytes + plan.largestMedia,
       bytes => this.formatBytes(bytes), {
         restoredBytes: plan.localMediaBytes,
-        storagePath: process.env.STORAGE_PATH || path.join(__dirname, '../../../storage'),
+        storagePath: getStoragePath(),
       });
   }
 
@@ -1704,9 +1761,41 @@ class RestoreService {
         this.log('info', `Requeued ${requeued} photo(s) for face detection after restore`);
       }
     } catch (err) {
-      // Pre-migration-177 backups have no such column; not an error.
+      // Runs only after the post-restore migrations, so the column exists;
+      // a failure here only leaves the restored face state as it was.
       this.log('info', `Face state reset skipped: ${err.message}`);
     }
+  }
+
+  /** Start the watcher a move-aside stopped (this run or an earlier failed one), once. */
+  async resumeHeldWatcher(when) {
+    if (await require('./restoreRecovery').resumeHeldWatcher()) {
+      this.log('info', `File watcher started again ${when}`);
+    }
+  }
+
+  /**
+   * After a restore that replaced the database (full or database-only): the
+   * files under events/active/ that the backup does not hold and no restored
+   * row names, uploads made after the backup, go to
+   * events/active/.restore-recovery/<time>/
+   * (issue 2699). Left in place, the watcher's boot scan imports each one as
+   * a visible photo, even one that was hidden, under review or in the trash.
+   * Runs in the same step as the file restore, before the restore ends and
+   * anything can restart the watcher.
+   * Throws when one cannot be moved; the restore then rolls back. The file
+   * watcher stays stopped from here until a restore has succeeded or this
+   * run has rolled back (resumeHeldWatcher), also across runs.
+   * Files-only and selective restores keep the live rows and move nothing.
+   */
+  async moveAsideUnknownFiles(manifest) {
+    this.updateProgress('Moving files the backup does not hold out of the gallery folders...');
+    const knownKeys = new Set(((manifest.files && manifest.files.manifest) || []).map(file => file.path));
+    // Kept for a rollback, which puts these files back (attemptRollback).
+    this.recoveryMoves = { folder: null, keys: [] };
+    return require('./restoreRecovery').moveAsideUnknownEventFiles({
+      knownKeys, moves: this.recoveryMoves, log: (level, message, data) => this.log(level, message, data),
+    });
   }
 
   async performFullRestore(backupPath, manifest, options) {
@@ -1724,6 +1813,9 @@ class RestoreService {
       // Then restore files
       const filesResult = await this.performFilesRestore(backupPath, manifest, options);
       result.filesRestored = filesResult.filesRestored;
+
+      // Last, before anything can restart the watcher: see moveAsideUnknownFiles.
+      result.recoveredFiles = await this.moveAsideUnknownFiles(manifest);
 
       return result;
 
@@ -1939,8 +2031,8 @@ class RestoreService {
         // needed the SQL workaround again. With this snapshot/replay,
         // the operator's policy persists across restores.
         //
-        // PRESERVED_META_KEYS is declared above the SQLite/PG split
-        // (~L820). The snapshot READ happens here in the PG branch
+        // PRESERVED_META_KEYS is declared above the SQLite/PG split.
+        // The snapshot READ happens here in the PG branch
         // (must run before DROP), but is stashed on
         // `this.preservedMetaSnapshot` for the parent `restore()`
         // method to consume AFTER verification — see the round-3
@@ -2055,7 +2147,7 @@ END $$;`
       // exports — so `db.migrate.latest()` throws
       //   Invalid migration: helpers.js must have both an up and down function
       // every time it runs in this codebase. The production code path
-      // uses `npm run migrate:safe` (run-migrations-safe.js) which
+      // runs run-migrations-safe.js (`migrate:safe`) which
       // knows to skip helpers.js + walks core/ explicitly.
       //
       // The safe runner gets invoked AFTER verification in restore()
@@ -2297,15 +2389,37 @@ END $$;`
   }
 
   /**
+   * A files-only or selective restore can put back thumbnails, previews or
+   * heroes from before EXIF stripping over clean ones while the live rows
+   * still say they are clean (issue 2096). Those photos go back to
+   * rendition_version 0 and the background refresh runs again. A full or
+   * database restore brings its own rows: a pre-311 database is set to 0 by
+   * the migration that runs after it. Never fails the restore.
+   */
+  async markRestoredRenditions(options, restoreResult) {
+    if (options.restoreType !== 'files' && options.restoreType !== 'selective') return;
+    if (!restoreResult || !restoreResult.restoredPaths || !restoreResult.restoredPaths.length) return;
+    try {
+      if (await db.schema.hasColumn('photos', 'rendition_version')) {
+        await require('./renditionRefresh').invalidateRestoredRenditions(restoreResult.restoredPaths);
+      }
+    } catch (err) {
+      this.log('warn', `Could not mark restored renditions for regeneration: ${err.message}`);
+    }
+  }
+
+  /**
    * Perform files-only restore
    */
   async performFilesRestore(backupPath, manifest, options) {
     this.updateProgress('Restoring files...');
 
-    const storagePath = process.env.STORAGE_PATH || path.join(__dirname, '../../../storage');
+    const storagePath = getStoragePath();
     const filesToRestore = resolveRestoreFiles(manifest, options);
 
     let restoredCount = 0;
+    // Storage keys put back, for the rendition check after the restore.
+    const restoredPaths = [];
     const errors = [];
     const maxBytes = await getRestoreMaxFileBytes();
     // Symlink checks below compare against the REAL root (macOS keeps
@@ -2363,6 +2477,7 @@ END $$;`
             await getStorage().putFromFile(file.path, captured.path, metadata);
             await recoveryFiles.verifyAdapter(file.path, captured.checksum, metadata, maxBytes);
             restoredCount++;
+            restoredPaths.push(file.path);
             continue;
           } finally {
             await sourceHandle.close().catch(() => {});
@@ -2413,6 +2528,7 @@ END $$;`
           }
 
           restoredCount++;
+          restoredPaths.push(file.path);
           
           if (restoredCount % 100 === 0) {
             this.updateProgress(`Restored ${restoredCount}/${filesToRestore.length} files`);
@@ -2451,6 +2567,7 @@ END $$;`
     return {
       filesRestored: restoredCount,
       totalFiles: filesToRestore.length,
+      restoredPaths,
       errors
     };
   }
@@ -2481,6 +2598,7 @@ END $$;`
         selectedItems: fileItems
       });
       result.itemsRestored += filesResult.filesRestored;
+      result.restoredPaths = filesResult.restoredPaths;
       result.errors.push(...filesResult.errors);
     }
 
@@ -2540,7 +2658,7 @@ END $$;`
       // entries used to be sampled "for performance", so a crafted manifest
       // only had to order the bad entry after them to pass.
       if (options.restoreType === 'full' || options.restoreType === 'files' || options.restoreType === 'selective') {
-        const storagePath = process.env.STORAGE_PATH || path.join(__dirname, '../../../storage');
+        const storagePath = getStoragePath();
         const filesToVerify = resolveRestoreFiles(manifest, options);
 
         for (const file of filesToVerify) {
@@ -2645,9 +2763,18 @@ END $$;`
         await portableRuntime.restore(db, targetRuntime);
 
         await fs.unlink(decompressedPath);
-        // The identity tables changed again; see step 6b in restore().
+        // The identity tables changed again; see step 7a in restore().
         await invalidateSessionsIssuedSoFar();
       }
+
+      // The files a restore moved out of the gallery folders (issue 2699)
+      // go back now that the rows naming them are: a database-only safety
+      // backup has no copy of them. Before the safety copy of a full
+      // restore's files, which then finds them in place. A file that cannot
+      // be put back fails the rollback, which keeps the safety backup.
+      await require('./restoreRecovery').moveBackRecoveredFiles(this.recoveryMoves, {
+        log: (level, message, data) => this.log(level, message, data),
+      });
 
       // Restore files if backed up
       const adapterIndex = path.join(preRestoreBackupPath, 'adapter-files.json');
@@ -2676,7 +2803,7 @@ END $$;`
       }
       const filesBackupPath = path.join(preRestoreBackupPath, 'files.tar.gz');
       if (await fs.access(filesBackupPath).then(() => true).catch(() => false)) {
-        const storagePath = process.env.STORAGE_PATH || path.join(__dirname, '../../../storage');
+        const storagePath = getStoragePath();
         await spawnAsync('tar', ['-xzf', filesBackupPath, '-C', path.dirname(storagePath)]);
       }
 
@@ -2696,14 +2823,7 @@ END $$;`
    * Calculate file checksum
    */
   async calculateChecksum(filePath) {
-    const hash = crypto.createHash('sha256');
-    const stream = createReadStream(filePath);
-    
-    return new Promise((resolve, reject) => {
-      stream.on('data', data => hash.update(data));
-      stream.on('end', () => resolve(hash.digest('hex')));
-      stream.on('error', reject);
-    });
+    return sha256File(filePath);
   }
 
   /**
@@ -2823,7 +2943,7 @@ END $$;`
    * Calculate current storage usage
    */
   async calculateCurrentStorageUsage() {
-    const storagePath = process.env.STORAGE_PATH || path.join(__dirname, '../../../storage');
+    const storagePath = getStoragePath();
     
     let totalSize = 0;
     async function calculateDirSize(dirPath) {
@@ -2874,11 +2994,14 @@ END $$;`
    * Log message
    */
   log(level, message, details = {}) {
+    // The entries reach API responses and the stored restore log: a stack
+    // trace names server paths and internals, and goes to the server log only.
+    const { stack: _stack, ...publicDetails } = details || {};
     const logEntry = {
       timestamp: new Date().toISOString(),
       level,
       message,
-      details
+      details: publicDetails
     };
     
     this.restoreLog.push(logEntry);
@@ -2939,49 +3062,6 @@ END $$;`
     return await db('restore_runs')
       .orderBy('started_at', 'desc')
       .limit(limit);
-  }
-
-  /**
-   * Generate restore report
-   */
-  generateRestoreReport(restoreResult) {
-    const report = [];
-    
-    report.push('=== RESTORE OPERATION REPORT ===');
-    report.push(`Status: ${restoreResult.success ? 'SUCCESS' : 'FAILED'}`);
-    report.push(`Duration: ${restoreResult.duration}s`);
-    report.push(`Dry Run: ${restoreResult.dryRun ? 'Yes' : 'No'}`);
-    
-    if (restoreResult.result) {
-      report.push('\n--- Restore Results ---');
-      report.push(`Database Restored: ${restoreResult.result.databaseRestored ? 'Yes' : 'No'}`);
-      report.push(`Files Restored: ${restoreResult.result.filesRestored || 0}`);
-      if (restoreResult.result.errors && restoreResult.result.errors.length > 0) {
-        report.push(`Errors: ${restoreResult.result.errors.length}`);
-        restoreResult.result.errors.forEach(err => report.push(`  - ${err}`));
-      }
-    }
-    
-    if (restoreResult.verification) {
-      report.push('\n--- Verification Results ---');
-      report.push(`Valid: ${restoreResult.verification.isValid ? 'Yes' : 'No'}`);
-      if (restoreResult.verification.errors.length > 0) {
-        report.push('Errors:');
-        restoreResult.verification.errors.forEach(err => report.push(`  - ${err}`));
-      }
-    }
-    
-    if (restoreResult.preRestoreBackup) {
-      report.push('\n--- Safety Backup ---');
-      report.push(`Location: ${restoreResult.preRestoreBackup}`);
-    }
-    
-    report.push('\n--- Operation Log ---');
-    restoreResult.logs.forEach(log => {
-      report.push(`[${log.timestamp}] ${log.level.toUpperCase()}: ${log.message}`);
-    });
-    
-    return report.join('\n');
   }
 }
 
