@@ -171,4 +171,5 @@ export const epixStorage = {
 // ── Analytics ─────────────────────────────────────────────────────
 export const epixAnalytics = {
   overview: () => api.get('/epix/analytics/overview').then((r) => r.data),
+  recent: () => api.get('/epix/analytics/recent').then((r) => r.data),
 };
