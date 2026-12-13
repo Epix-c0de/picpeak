@@ -7,7 +7,8 @@ function siteDirectives() {
   return {
     defaultSrc: ['\'self\''], scriptSrc: ['\'self\'', 'https://www.google.com', 'https://www.gstatic.com'],
     styleSrc: ['\'self\'', '\'unsafe-inline\'', 'https:'], imgSrc: ['\'self\'', 'data:', 'https:', 'blob:'],
-    connectSrc: ['\'self\'', 'https://www.google.com', 'https://www.gstatic.com'],
+    // Epix: the shared Supabase project (auth + REST) is a required connect target.
+    connectSrc: ['\'self\'', 'https://www.google.com', 'https://www.gstatic.com', 'https://*.supabase.co'],
     fontSrc: ['\'self\'', 'https:', 'data:'], objectSrc: ['\'none\''], mediaSrc: ['\'self\'', 'blob:'],
     frameSrc: ['\'self\'', 'https://www.google.com'],
     ...(process.env.ENABLE_HSTS === 'true' ? { upgradeInsecureRequests: [] } : {}),
