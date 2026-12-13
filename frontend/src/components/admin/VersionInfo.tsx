@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Info, ArrowUpCircle } from 'lucide-react';
 import { api } from '../../config/api';
+import { usePermissions } from '../../contexts/PermissionsContext';
 import {
   setDismissedVersion,
   shouldShowUpdateChip,
@@ -45,6 +46,12 @@ async function fetchUpdateInfo(): Promise<UpdateInfo> {
 
 export const VersionInfo: React.FC = () => {
   const { t } = useTranslation();
+  // The update/version feature is moderated by the super admin only: it
+  // surfaces in the (super-)admin dashboard and is never exposed in
+  // PicPeak's own /epix photographer nav. Non-super admins see nothing.
+  const { isSuperAdmin } = usePermissions();
+  if (!isSuperAdmin) return null;
+
   const [modalOpen, setModalOpen] = useState(false);
   // Re-render trigger so dismissing in the modal immediately hides the
   // chip without waiting for the next route change. State value is
