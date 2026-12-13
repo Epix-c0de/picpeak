@@ -55,10 +55,12 @@ router.put('/branding', async (req, res) => {
 
 // ── Watermark ─────────────────────────────────────────────────────
 // GET /api/epix/settings/watermark
+// Watermark fields live on brand_settings (source: BrandingContext.update),
+// not admin_settings — admin_settings only carries watermark_text.
 router.get('/watermark', async (req, res) => {
   try {
     const { data, error } = await supabase.select(
-      'admin_settings',
+      'brand_settings',
       `select=watermark_text,watermark_opacity,watermark_rotation,watermark_position&admin_id=eq.${req.epixAdminId}&limit=1`
     );
     if (error) return res.status(502).json({ error });
@@ -76,7 +78,7 @@ router.put('/watermark', async (req, res) => {
       'watermark_text', 'watermark_opacity', 'watermark_rotation', 'watermark_position',
     ]);
     const { data, error } = await supabase.restFetch(
-      supabase.restUrl('admin_settings', `admin_id=eq.${req.epixAdminId}`),
+      supabase.restUrl('brand_settings', `admin_id=eq.${req.epixAdminId}`),
       {
         method: 'PATCH',
         headers: { Prefer: 'return=representation' },
@@ -84,7 +86,17 @@ router.put('/watermark', async (req, res) => {
       }
     );
     if (error) return res.status(502).json({ error });
-    res.json({ watermark: data?.[0] });
+    let row = data?.[0];
+    if (!row) {
+      // No brand_settings row yet — create one carrying just this watermark.
+      const insertRes = await supabase.insert('brand_settings', {
+        admin_id: req.epixAdminId,
+        ...updates,
+      });
+      if (insertRes.error) return res.status(502).json({ error: insertRes.error });
+      row = insertRes.data?.[0] || null;
+    }
+    res.json({ watermark: row });
   } catch (err) {
     logger.error('[epix] watermark update error:', err);
     res.status(500).json({ error: 'Failed to update watermark' });
@@ -126,7 +138,17 @@ router.put('/receipt', async (req, res) => {
       }
     );
     if (error) return res.status(502).json({ error });
-    res.json({ receipt: data?.[0] });
+    let row = data?.[0];
+    if (!row && Object.keys(safeUpdates).length) {
+      // No receipt row yet — create it (mirrors update_receipt_settings()).
+      const insertRes = await supabase.insert('receipt_settings', {
+        photographer_id: req.epixAdminId,
+        ...safeUpdates,
+      });
+      if (insertRes.error) return res.status(502).json({ error: insertRes.error });
+      row = insertRes.data?.[0] || null;
+    }
+    res.json({ receipt: row });
   } catch (err) {
     logger.error('[epix] receipt update error:', err);
     res.status(500).json({ error: 'Failed to update receipt settings' });
@@ -134,15 +156,40 @@ router.put('/receipt', async (req, res) => {
 });
 
 // ── Payment Gateway ───────────────────────────────────────────────
+// Fields are split across three live tables:
+//   payment_gateways  → shortcode, till_number, business_name, is_active
+//   payment_settings  → mpesa_consumer_key / mpesa_consumer_secret / mpesa_passkey
+//   admin_settings    → mpesa_paybill, mpesa_account_reference
 // GET /api/epix/settings/payment
 router.get('/payment', async (req, res) => {
   try {
-    const { data, error } = await supabase.select(
-      'payment_gateways',
-      `select=id,shortcode,till_number,business_name,is_active&admin_id=eq.${req.epixAdminId}&limit=1`
-    );
-    if (error) return res.status(502).json({ error });
-    res.json({ payment: data?.[0] || null });
+    const [gwRes, credRes, adminRes] = await Promise.all([
+      supabase.select(
+        'payment_gateways',
+        `select=id,shortcode,till_number,business_name,is_active&admin_id=eq.${req.epixAdminId}&limit=1`
+      ),
+      supabase.select(
+        'payment_settings',
+        `select=mpesa_shortcode,is_active&admin_id=eq.${req.epixAdminId}&limit=1`
+      ),
+      supabase.select(
+        'admin_settings',
+        `select=mpesa_paybill,mpesa_account_reference&admin_id=eq.${req.epixAdminId}&limit=1`
+      ),
+    ]);
+    if (gwRes.error) return res.status(502).json({ error: gwRes.error });
+    const gw = gwRes.data?.[0] || null;
+    const adminRow = adminRes.data?.[0] || null;
+    res.json({
+      payment: gw
+        ? {
+            ...gw,
+            paybill_number: adminRow?.mpesa_paybill || null,
+            account_number: adminRow?.mpesa_account_reference || null,
+            has_credentials: !!credRes.data?.[0]?.mpesa_shortcode,
+          }
+        : null,
+    });
   } catch (err) {
     logger.error('[epix] payment get error:', err);
     res.status(500).json({ error: 'Failed to load payment settings' });
@@ -152,20 +199,76 @@ router.get('/payment', async (req, res) => {
 // PUT /api/epix/settings/payment
 router.put('/payment', async (req, res) => {
   try {
-    const updates = pickFields(req.body, [
-      'shortcode', 'till_number', 'business_name', 'is_active', 'paybill_number',
-      'account_number', 'consumer_key', 'consumer_secret', 'passkey', 'business_shortcode',
+    const body = req.body || {};
+
+    // 1. Gateway business fields → payment_gateways
+    const gwUpdates = pickFields(body, [
+      'shortcode', 'till_number', 'business_name', 'is_active',
     ]);
-    const { data, error } = await supabase.restFetch(
-      supabase.restUrl('payment_gateways', `admin_id=eq.${req.epixAdminId}`),
-      {
-        method: 'PATCH',
-        headers: { Prefer: 'return=representation' },
-        body: JSON.stringify(updates),
+    // paybill/account live on admin_settings under different names.
+    const adminUpdates = {};
+    if (body.paybill_number !== undefined) adminUpdates.mpesa_paybill = body.paybill_number;
+    if (body.account_number !== undefined) adminUpdates.mpesa_account_reference = body.account_number;
+    // Daraja credentials → payment_settings (write-only, mapped names).
+    const credUpdates = {};
+    if (body.consumer_key) credUpdates.mpesa_consumer_key = body.consumer_key;
+    if (body.consumer_secret) credUpdates.mpesa_consumer_secret = body.consumer_secret;
+    if (body.passkey) credUpdates.mpesa_passkey = body.passkey;
+    if (body.shortcode) credUpdates.mpesa_shortcode = body.shortcode;
+
+    const errors = [];
+
+    if (Object.keys(gwUpdates).length) {
+      const { data, error } = await supabase.restFetch(
+        supabase.restUrl('payment_gateways', `admin_id=eq.${req.epixAdminId}`),
+        { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(gwUpdates) }
+      );
+      if (error) errors.push(error);
+      else if (!data?.[0]) {
+        const ins = await supabase.insert('payment_gateways', {
+          admin_id: req.epixAdminId,
+          ...gwUpdates,
+        });
+        if (ins.error) errors.push(ins.error);
       }
+    }
+
+    if (Object.keys(adminUpdates).length) {
+      const { error } = await supabase.restFetch(
+        supabase.restUrl('admin_settings', `admin_id=eq.${req.epixAdminId}`),
+        { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(adminUpdates) }
+      );
+      if (error) {
+        // Row may not exist yet — create it.
+        const ins = await supabase.insert('admin_settings', {
+          admin_id: req.epixAdminId,
+          ...adminUpdates,
+        });
+        if (ins.error) errors.push(ins.error);
+      }
+    }
+
+    if (Object.keys(credUpdates).length) {
+      const { error } = await supabase.restFetch(
+        supabase.restUrl('payment_settings', `admin_id=eq.${req.epixAdminId}`),
+        { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(credUpdates) }
+      );
+      if (error) {
+        const ins = await supabase.insert('payment_settings', {
+          admin_id: req.epixAdminId,
+          ...credUpdates,
+        });
+        if (ins.error) errors.push(ins.error);
+      }
+    }
+
+    if (errors.length) return res.status(502).json({ error: errors[0] });
+
+    const { data: after } = await supabase.select(
+      'payment_gateways',
+      `select=id,shortcode,till_number,business_name,is_active&admin_id=eq.${req.epixAdminId}&limit=1`
     );
-    if (error) return res.status(502).json({ error });
-    res.json({ payment: data?.[0] });
+    res.json({ payment: after?.[0] || null });
   } catch (err) {
     logger.error('[epix] payment update error:', err);
     res.status(500).json({ error: 'Failed to update payment settings' });
@@ -191,14 +294,50 @@ router.get('/delivery', async (req, res) => {
       supabase.select('sms_credit_packages', 'select=*&order=price.asc'),
       supabase.select('storage_tiers', 'select=*&order=display_order.asc'),
     ]);
+    // storage_tiers is optional schema — a missing relation degrades to an
+    // empty list instead of failing the whole page.
+    if (storageRes.error) {
+      logger.warn('[epix] delivery: storage_tiers unavailable', storageRes.error);
+    }
     res.json({
       smsPackages: smsPkgRes.data || [],
-      storageTiers: storageRes.data || [],
-      error: smsPkgRes.error || storageRes.error || null,
+      storageTiers: storageRes.error ? [] : (storageRes.data || []),
+      error: smsPkgRes.error || null,
     });
   } catch (err) {
     logger.error('[epix] delivery get error:', err);
     res.status(500).json({ error: 'Failed to load delivery settings' });
+  }
+});
+
+// ── Security (contact info) ───────────────────────────────────────
+// Password changes go through Supabase Auth client-side; this endpoint
+// only updates the profile contact fields that live behind RLS.
+// PUT /api/epix/settings/security
+router.put('/security', async (req, res) => {
+  try {
+    const updates = pickFields(req.body, ['name', 'phone']);
+    if (!Object.keys(updates).length) {
+      return res.status(400).json({ error: 'No valid fields to update' });
+    }
+    const { data, error } = await supabase.restFetch(
+      supabase.restUrl('user_profiles', `id=eq.${req.epixAdminId}`),
+      {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify(updates),
+      }
+    );
+    if (error) return res.status(502).json({ error });
+    const profile = data?.[0] || null;
+    res.json({
+      profile: profile
+        ? { id: profile.id, name: profile.name, phone: profile.phone }
+        : null,
+    });
+  } catch (err) {
+    logger.error('[epix] security update error:', err);
+    res.status(500).json({ error: 'Failed to update contact info' });
   }
 });
 

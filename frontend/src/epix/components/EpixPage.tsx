@@ -83,3 +83,90 @@ export const EpixPlaceholder: React.FC<{ feature: string }> = ({ feature }) => {
     </div>
   );
 };
+
+/**
+ * Card wrapper used by the Epix settings pages.
+ */
+export const EpixCard: React.FC<{
+  title?: string;
+  description?: string;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+}> = ({ title, description, children, footer }) => (
+  <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 p-5">
+    {title && (
+      <div className="mb-4">
+        <p className="text-sm font-bold text-neutral-900 dark:text-neutral-100">{title}</p>
+        {description && (
+          <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">{description}</p>
+        )}
+      </div>
+    )}
+    {children}
+    {footer && <div className="mt-4 flex justify-end gap-2">{footer}</div>}
+  </div>
+);
+
+/**
+ * Labelled text input for settings forms.
+ */
+export const EpixField: React.FC<{
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  type?: string;
+  placeholder?: string;
+  hint?: string;
+  disabled?: boolean;
+}> = ({ label, value, onChange, type = 'text', placeholder, hint, disabled }) => (
+  <div>
+    <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-neutral-400">
+      {label}
+    </label>
+    <input
+      type={type}
+      value={value}
+      disabled={disabled}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 px-3.5 py-2.5 text-sm text-neutral-900 dark:text-neutral-100 placeholder-neutral-400 focus:outline-none focus:ring-2 focus:ring-accent-dark disabled:opacity-60"
+    />
+    {hint && <p className="mt-1 text-[11px] text-neutral-400">{hint}</p>}
+  </div>
+);
+
+/**
+ * Toggle switch for settings forms.
+ */
+export const EpixToggle: React.FC<{
+  label: string;
+  description?: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+}> = ({ label, description, checked, onChange, disabled }) => (
+  <label className={`flex items-start justify-between gap-4 ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
+    <span>
+      <span className="block text-sm font-medium text-neutral-800 dark:text-neutral-200">{label}</span>
+      {description && (
+        <span className="mt-0.5 block text-xs text-neutral-500 dark:text-neutral-400">{description}</span>
+      )}
+    </span>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`relative mt-0.5 h-6 w-11 flex-shrink-0 rounded-full transition-colors ${
+        checked ? 'bg-accent-dark' : 'bg-neutral-300 dark:bg-neutral-600'
+      }`}
+    >
+      <span
+        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+          checked ? 'left-[22px]' : 'left-0.5'
+        }`}
+      />
+    </button>
+  </label>
+);

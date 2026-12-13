@@ -159,6 +159,10 @@ export const epixSettings = {
   delivery: {
     get: () => api.get('/epix/settings/delivery').then((r) => r.data),
   },
+  security: {
+    update: (data: { name?: string; phone?: string }) =>
+      api.put('/epix/settings/security', data).then((r) => r.data),
+  },
 };
 
 // ── Storage Settings (super-admin) ────────────────────────────────
