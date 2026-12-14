@@ -63,7 +63,6 @@ interface Props {
 }
 
 type FormState = {
-  email: string;
   salutation: string;
   firstName: string;
   lastName: string;
@@ -78,13 +77,16 @@ type FormState = {
   state: string;
   countryCode: string;
   preferredLanguage: string;
+  // email kept for existing-customer auto-fill but not required
+  email: string;
 };
 
 const empty: FormState = {
-  email: '', salutation: '', firstName: '', lastName: '', displayName: '',
+  salutation: '', firstName: '', lastName: '', displayName: '',
   phone: '', companyName: '', vatId: '',
   addressLine1: '', addressLine2: '', postalCode: '', city: '', state: '',
   countryCode: '', preferredLanguage: '',
+  email: '',
 };
 
 function buildPrefill(f: FormState): CustomerInvitePrefill {
@@ -179,16 +181,19 @@ export const InlineCustomerCreate: React.FC<Props> = ({ onCreated, onCancel, mod
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
       setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
-  const hasEmail = !!form.email && /\S+@\S+\.\S+/.test(form.email);
+  // Phone is the primary identifier (mirrors Epix: SMS notifications,
+  // WhatsApp delivery, per-customer time tracking). Email is retained in
+  // the form for existing-customer auto-fill but not required for new ones.
+  const hasPhone = !!form.phone && /\S+/.test(form.phone);
   // At least one human-readable identifier so the record isn't a
   // nameless row that's impossible to recognise in lists later.
   const hasName = !!(form.companyName.trim() || form.displayName.trim()
     || form.firstName.trim() || form.lastName.trim());
-  const isValid = hasEmail && hasName;
+  const isValid = hasPhone && hasName;
 
   const handleSave = async (mode: 'passive' | 'invite') => {
-    if (!hasEmail) {
-      toast.error(t('customers.create.emailRequired', 'A valid email is required.'));
+    if (!hasPhone) {
+      toast.error(t('customers.create.phoneRequired', 'A valid phone number is required.'));
       return;
     }
     if (!hasName) {
@@ -198,7 +203,9 @@ export const InlineCustomerCreate: React.FC<Props> = ({ onCreated, onCancel, mod
     }
     setBusy(mode);
     try {
-      const customer = await customerAdminService.createDirect(form.email, buildPrefill(form), assignableGroupIds);
+      // email is kept in the form for existing-customer auto-fill but
+      // not required for new-create — pass whatever is filled in.
+      const customer = await customerAdminService.createDirect(form.email || undefined, buildPrefill(form), assignableGroupIds);
       // Always: member counts move with groups, the Ungrouped count without.
       queryClient.invalidateQueries({ queryKey: ['admin-customer-groups'] });
       if (mode === 'invite') {

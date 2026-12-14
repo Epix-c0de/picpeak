@@ -481,14 +481,17 @@ export const customerAdminService = {
    * projects (where issuing portal credentials would be overkill).
    */
   async createDirect(
-    email: string,
+    email?: string | undefined,
     prefill?: CustomerInvitePrefill,
     /** Needs customers.groups.manage; the server refuses the whole create without it. */
     groupIds?: number[],
   ): Promise<CustomerAccountDetail> {
+    const payload = groupIds && groupIds.length > 0
+      ? { email: email || '', prefill, groupIds }
+      : { email: email || '', prefill };
     const response = await api.post<Enveloped<{ customer: CustomerAccountDetail }>>(
       '/admin/customers',
-      groupIds && groupIds.length > 0 ? { email, prefill, groupIds } : { email, prefill },
+      payload,
     );
     return unwrap(response.data).customer;
   },
