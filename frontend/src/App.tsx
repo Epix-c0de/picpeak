@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { createBrowserRouter, createRoutesFromElements, RouterProvider, Outlet, Routes, Route, Navigate, useParams, useLocation, useRouteError, useSearchParams } from 'react-router-dom';
+import { createBrowserRouter, createRoutesFromElements, RouterProvider, Outlet, Routes, Route, Navigate, useParams, useRouteError, useSearchParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -132,6 +132,7 @@ import {
   StorageSettingsPage,
 } from './epix';
 import EpixAuthGate from './epix/components/EpixAuthGate';
+import EpixAuthRequire from './epix/components/EpixAuthRequire';
 import EpixLoginPage from './epix/pages/EpixLoginPage';
 import { ClientsLayout } from './components/admin/ClientsLayout';
 import { AccountingLayout, AccountingIndex } from './components/admin/AccountingLayout';
@@ -184,14 +185,6 @@ function RedirectCustomerDetail() {
   const { id } = useParams();
   return <Navigate to={`/admin/clients/accounts/${id}`} replace />;
 }
-
-
-function LegacyEpixRedirect() {
-  const location = useLocation();
-  const path = location.pathname.replace(/^\/admin\/epix(?=\/|$)/, '/epix');
-  return <Navigate to={`${path}${location.search}${location.hash}`} replace />;
-}
-
 
 /**
  * Settings, with one redirect in front of it.
@@ -281,7 +274,6 @@ const router = createBrowserRouter(
       <Route path="settings/security" element={<SecurityPage />} />
       <Route path="settings/storage" element={<StorageSettingsPage />} />
     </Route>
-    <Route path="/admin/epix/*" element={<LegacyEpixRedirect />} />
     {/* Public gallery routes */}
     <Route path="/gallery/preview" element={<PreviewPage />} />
     {/* Photo sales: buyer access page; the
@@ -584,6 +576,28 @@ const router = createBrowserRouter(
         <Route path="event-types"  element={<Navigate to="/admin/settings?tab=eventTypes" replace />} />
         <Route path="backup"       element={<Navigate to="/admin/settings?tab=backup"     replace />} />
         <Route path="cms"          element={<Navigate to="/admin/settings?tab=cms"        replace />} />
+
+        {/* Epix-only pages within PicPeak's single navigation (AdminLayout).
+            EpixAuthRequire checks the Epix Supabase session; the layout
+            (sidebar + header) is PicPeak's — one nav for the whole app.
+            Overlapping features (Analytics, Bookings, Clients, Transactions,
+            Reviews, Branding, Watermark, Security, Storage) live in PicPeak's
+            own nav — only Epix-only features are listed here. */}
+        <Route path="epix" element={<EpixAuthRequire />}>
+          {/* Epix-only media & client tools */}
+          <Route path="packages" element={<PackagesPage />} />
+          <Route path="bts" element={<BTSPage />} />
+          <Route path="social" element={<SocialPage />} />
+          <Route path="inbox" element={<InboxPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="support" element={<SupportPage />} />
+          {/* Epix-only settings (not in PicPeak's Settings tabs) */}
+          <Route path="settings/receipt" element={<ReceiptPage />} />
+          <Route path="settings/payment" element={<PaymentGatewayPage />} />
+          <Route path="settings/sms-credits" element={<SMSCreditsPage />} />
+          <Route path="settings/ussd" element={<USSDPage />} />
+          <Route path="settings/delivery" element={<DeliveryPage />} />
+        </Route>
 
         <Route index element={<Navigate to="/admin/dashboard" replace />} />
       </Route>

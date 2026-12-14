@@ -28,7 +28,7 @@ export {
 } from './lib/api';
 
 // Shared components.
-export { EpixPage, EpixStatCard, EpixPlaceholder } from './components/EpixPage';
+export { EpixPage, EpixStatCard } from './components/EpixPage';
 
 // Pages (lazy-loaded in App.tsx).
 export { default as BookingsPage } from './pages/BookingsPage';

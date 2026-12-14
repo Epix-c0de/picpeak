@@ -10,6 +10,7 @@ import { paymentsService, type PaymentSettingsUpdate } from '../../../services/p
 import { useOrderStatus } from '../../photo-sales/usePhotoOrderStatus';
 import { formatPhotoPrice } from '../../photo-sales/photoSales';
 import { useLocalizedDate } from '../../../hooks/useLocalizedDate';
+import { epixSettings } from '../../../epix/lib/api';
 
 export const PaymentsTab: React.FC = () => {
   const { t } = useTranslation();
@@ -26,15 +27,28 @@ export const PaymentsTab: React.FC = () => {
   const [draftRevision, setDraftRevision] = useState<string | null>(null);
   const [step, setStep] = useState(0);
   const [checkedRevision, setCheckedRevision] = useState<string | null>(null);
+  // M-Pesa state
+  const [mpesaTillNumber, setMpesaTillNumber] = useState('');
+  const [mpesaPaybillNumber, setMpesaPaybillNumber] = useState('');
+  const [mpesaBusinessName, setMpesaBusinessName] = useState('');
+  const [mpesaAccountNumber, setMpesaAccountNumber] = useState('');
+  const [mpesaConsumerKey, setMpesaConsumerKey] = useState('');
+  const [mpesaConsumerSecret, setMpesaConsumerSecret] = useState('');
+  const [mpesaPasskey, setMpesaPasskey] = useState('');
+  const [mpesaIsActive, setMpesaIsActive] = useState(true);
+  const [mpesaLoading, setMpesaLoading] = useState(false);
+  const [mpesaSaved, setMpesaSaved] = useState(false);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { stepHeading.current?.focus(); }, [step]);
   const stripeDirty = secretKey !== '' || webhookSecret !== '';
   const snipcartDirty = snipcartPublicKey !== '' || snipcartSecretKey !== '';
-  const isDirty = stripeDirty || snipcartDirty || !!availabilityDraft;
+  const mpesaDirty = mpesaTillNumber !== '' || mpesaPaybillNumber !== '' || mpesaBusinessName !== '' || mpesaAccountNumber !== '' || mpesaConsumerKey !== '' || mpesaConsumerSecret !== '' || mpesaPasskey !== '';
+  const isDirty = stripeDirty || snipcartDirty || mpesaDirty || !!availabilityDraft;
   const query = useQuery({ queryKey: ['admin-payments'], queryFn: paymentsService.get });
   const orders = useQuery({ queryKey: ['admin-payment-attention', ordersPage], queryFn: () => paymentsService.orders(ordersPage) });
-  const discard = () => { setAvailabilityDraft(null); setSnipcartPublicKey(''); setSnipcartSecretKey(''); setSnipcartRevision(null); discardStripe(); };
+  const discard = () => { setAvailabilityDraft(null); setSnipcartPublicKey(''); setSnipcartSecretKey(''); setSnipcartRevision(null); discardStripe(); discardMpesa(); };
   const discardStripe = () => { setSecretKey(''); setWebhookSecret(''); setDraftRevision(null); setCheckedRevision(null); };
+  const discardMpesa = () => { setMpesaTillNumber(''); setMpesaPaybillNumber(''); setMpesaBusinessName(''); setMpesaAccountNumber(''); setMpesaConsumerKey(''); setMpesaConsumerSecret(''); setMpesaPasskey(''); setMpesaIsActive(true); };
   const message = (error: AxiosError<{ error?: string }>) => toast.error(error.response?.data?.error || t('settings.payments.failed'));
   const save = useMutation({
     mutationFn: async () => {
@@ -59,6 +73,35 @@ export const PaymentsTab: React.FC = () => {
           toast.error(`${change.provider === 'stripe' ? 'Stripe' : change.provider === 'snipcart' ? 'Snipcart' : t('settings.payments.providers', 'Payment providers')}: ${detail}`);
         }
       }
+      // Save M-Pesa settings via Epix settings backend
+      if (mpesaDirty) {
+        try {
+          setMpesaLoading(true);
+          await epixSettings.payment.update({
+            business_name: mpesaBusinessName.trim() || undefined,
+            shortcode: mpesaTillNumber.trim() || undefined,
+            till_number: mpesaTillNumber.trim() || undefined,
+            paybill_number: mpesaPaybillNumber.trim() || undefined,
+            account_number: mpesaAccountNumber.trim() || undefined,
+            consumer_key: mpesaConsumerKey.trim() || undefined,
+            consumer_secret: mpesaConsumerSecret.trim() || undefined,
+            passkey: mpesaPasskey.trim() || undefined,
+            is_active: mpesaIsActive,
+          });
+          setMpesaSaved(true);
+          setTimeout(() => setMpesaSaved(false), 3000);
+          // Clear entered values (secrets are write-only)
+          setMpesaConsumerKey('');
+          setMpesaConsumerSecret('');
+          setMpesaPasskey('');
+        } catch (error) {
+          failed = true;
+          const detail = (error as AxiosError<{ error?: string }>).response?.data?.error || t('settings.payments.failed', 'Could not save M-Pesa settings.');
+          toast.error(`M-Pesa: ${detail}`);
+        } finally {
+          setMpesaLoading(false);
+        }
+      }
       queryClient.invalidateQueries({ queryKey: ['public-settings'] });
       queryClient.invalidateQueries({ queryKey: ['admin-event-photo-orders'] });
       if (!failed) toast.success(t('settings.payments.saved', 'Payment settings saved'));
@@ -70,6 +113,26 @@ export const PaymentsTab: React.FC = () => {
     onError: message,
   });
   const data = query.data;
+
+  // Load M-Pesa settings from Epix settings backend
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const res = await epixSettings.payment.get();
+        const p: any = res?.payment || null;
+        if (p && mounted) {
+          setMpesaTillNumber(p.till_number || '');
+          setMpesaPaybillNumber(p.paybill_number || '');
+          setMpesaBusinessName(p.business_name || '');
+          setMpesaAccountNumber(p.account_number || '');
+          setMpesaIsActive(p.is_active !== false);
+        }
+      } catch { /* M-Pesa settings not yet configured — leave defaults */ }
+    })();
+    return () => { mounted = false; };
+  }, []);
+
   if (query.isLoading) return <Loading />;
   if (!data) return <Notice tone="warning" title={t('settings.payments.loadFailed', 'Payment settings could not be loaded')}>
     <Button variant="outline" onClick={() => void query.refetch()}>{t('common.retry', 'Retry')}</Button>
@@ -251,6 +314,39 @@ export const PaymentsTab: React.FC = () => {
       </>}
       <Input id="snipcart-webhook-url" readOnly label={t('settings.payments.snipcart.webhook', 'Snipcart webhook URL')} value={data.snipcart?.webhook_url || ''} onFocus={(event) => event.target.select()} />
       <p className="text-sm text-soft">{t('settings.payments.snipcart.webhookHelp', 'Add this URL in Snipcart Dashboard → Store configurations → Webhooks, and allow your public PicPeak domain. Enable EUR under Store configurations → Regional settings → Supported currencies, in the same test/live environment as your keys. Keep prices tax-inclusive. Saving checks secret-key read access only; complete a test purchase, download and refund to verify the store, public key and webhook together.')}</p>
+    </div></Card>
+    <Card><div className="p-6 space-y-4">
+      <h2 className="text-lg font-semibold text-heading">M-Pesa (Daraja)</h2>
+      <p className="text-sm text-soft">{t('settings.payments.mpesa.intro', 'Configure M-Pesa Till / Paybill for Kenyan customer payments. Credentials are write-only — saved secrets are never displayed again.')}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input id="mpesa-business-name" label={t('settings.payments.mpesa.businessName', 'Business name')} value={mpesaBusinessName}
+          onChange={(event) => setMpesaBusinessName(event.target.value)} placeholder="Epix Visuals" disabled={save.isPending || mpesaLoading} />
+        <Input id="mpesa-till-number" label={t('settings.payments.mpesa.tillNumber', 'Till number')} value={mpesaTillNumber}
+          onChange={(event) => setMpesaTillNumber(event.target.value)} placeholder="123456" disabled={save.isPending || mpesaLoading} />
+        <Input id="mpesa-paybill" label={t('settings.payments.mpesa.paybillNumber', 'Paybill number')} value={mpesaPaybillNumber}
+          onChange={(event) => setMpesaPaybillNumber(event.target.value)} placeholder="4075981" disabled={save.isPending || mpesaLoading} />
+        <Input id="mpesa-account" label={t('settings.payments.mpesa.accountNumber', 'Account number (optional)')} value={mpesaAccountNumber}
+          onChange={(event) => setMpesaAccountNumber(event.target.value)} placeholder="Default STK account" disabled={save.isPending || mpesaLoading} />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input id="mpesa-consumer-key" type="password" label={t('settings.payments.mpesa.consumerKey', 'Daraja consumer key')} value={mpesaConsumerKey}
+          onChange={(event) => setMpesaConsumerKey(event.target.value)} placeholder="•••••••• (leave blank to keep)" disabled={save.isPending || mpesaLoading} autoComplete="new-password" spellCheck={false} />
+        <Input id="mpesa-consumer-secret" type="password" label={t('settings.payments.mpesa.consumerSecret', 'Daraja consumer secret')} value={mpesaConsumerSecret}
+          onChange={(event) => setMpesaConsumerSecret(event.target.value)} placeholder="•••••••• (leave blank to keep)" disabled={save.isPending || mpesaLoading} autoComplete="new-password" spellCheck={false} />
+        <Input id="mpesa-passkey" type="password" label={t('settings.payments.mpesa.passkey', 'Daraja passkey')} value={mpesaPasskey}
+          onChange={(event) => setMpesaPasskey(event.target.value)} placeholder="•••••••• (leave blank to keep)" disabled={save.isPending || mpesaLoading} autoComplete="new-password" spellCheck={false} />
+      </div>
+      <div className="flex items-center gap-2">
+        <input id="mpesa-active" type="checkbox" checked={mpesaIsActive}
+          onChange={(event) => setMpesaIsActive(event.target.checked)} disabled={save.isPending || mpesaLoading} />
+        <label htmlFor="mpesa-active" className="text-sm text-body">{t('settings.payments.mpesa.enabled', 'Accept M-Pesa payments')}</label>
+      </div>
+      {mpesaSaved && <Notice tone="success">{t('settings.payments.mpesa.saved', 'M-Pesa settings saved')}</Notice>}
+      <Button variant="outline" disabled={!mpesaDirty || save.isPending || mpesaLoading} isLoading={mpesaLoading}
+        onClick={() => { void save.mutate(); }}
+        className="mt-2">
+        {t('settings.payments.mpesa.save', 'Save M-Pesa settings')}
+      </Button>
     </div></Card>
     <Card><div className="p-6 space-y-4">
       <h2 className="text-lg font-semibold text-heading">{t('settings.payments.attention.title', 'Orders needing attention and deleted galleries')}</h2>

@@ -15,6 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  ChevronDown,
   type LucideIcon,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -27,7 +28,7 @@ import { useAdminDarkMode } from '../../contexts/AdminDarkModeContext';
 import { useFeatureFlags, type FeatureKey } from '../../contexts/FeatureFlagsContext';
 import { usePublicSettings } from '../../hooks/usePublicSettings';
 import { buildResourceUrl } from '../../utils/url';
-import { epixNavigation } from '../../epix/navigation';
+import { epixNavigationSections } from '../../epix/navigation';
 import {
   DEFAULT_SETTINGS_TAB,
   SETTINGS_PATH,
@@ -208,8 +209,8 @@ export const adminNavigation: NavItem[] = [
   { nameKey: 'navigation.settings',  href: '/admin/settings',  icon: Settings },
   // Epix feature layer - bookings, packages, transactions, reviews, BTS,
   // social, inbox, notifications, support, analytics. Epix-owned; see
-  // src/epix/navigation.ts.
-  ...epixNavigation,
+  // src/epix/navigation.ts. Rendered as collapsible groups in the main menu
+  // below (not spread as flat entries here).
 ];
 
 /**
@@ -375,6 +376,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose, col
   // on every navigation so clicking the section entry again (or
   // deep-linking) lands in section mode.
   const [peekMain, setPeekMain] = useState(false);
+  // Epix collapsible sections in the main menu. Default the first section open
+  // so the Business items are visible without an extra click.
+  const [expandedEpixSections, setExpandedEpixSections] = useState<Set<string>>(
+    new Set(['Epix Business'])
+  );
   // In the phone drawer a section entry opens the section's list in place
   // instead of navigating to its first page and closing: otherwise the
   // drawer is gone before the admin sees the second level, and the only way
@@ -836,6 +842,99 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose, col
                       />
                     )}
                   </NavLink>
+                );
+              })}
+              {/* ── Epix collapsible sections (fused into main nav) ──
+                  Iconised, grouped and collapsible like Image-2 settings
+                  sections. Each section toggles open/closed. ── */}
+              {epixNavigationSections.map((section) => {
+                const isExpanded = expandedEpixSections.has(section.label);
+                const sectionActive = section.items.some((i) => isUnder(i.href));
+                const toggleSection = () =>
+                  setExpandedEpixSections((prev) => {
+                    const next = new Set(prev);
+                    if (next.has(section.label)) next.delete(section.label);
+                    else next.add(section.label);
+                    return next;
+                  });
+                return (
+                  <div
+                    key={section.label}
+                    className="rounded-lg border border-line overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={toggleSection}
+                      className={`flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors ${
+                        sectionActive || isExpanded
+                          ? 'bg-accent-dark/10 text-accent-dark'
+                          : 'text-body hover:bg-hover-soft hover:text-heading'
+                      }`}
+                      aria-expanded={isExpanded}
+                      title={collapsed ? section.label : undefined}
+                    >
+                      <section.icon
+                        className="w-4 h-4 flex-shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span
+                        className={`truncate ${
+                          collapsed ? 'lg:hidden' : ''
+                        }`}
+                      >
+                        {section.label}
+                      </span>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`ml-auto w-4 h-4 flex-shrink-0 transition-transform duration-200 ${
+                          isExpanded ? 'rotate-180' : ''
+                        } ${sectionActive || isExpanded ? 'text-accent-dark' : 'text-faint'}`}
+                      />
+                    </button>
+                    {isExpanded && (
+                      <div className="space-y-0.5 pl-2 border-l-2 border-line/50">
+                        {section.items.map((item) => {
+                          const itemActive =
+                            location.pathname === item.href ||
+                            (item.href !== '/epix/analytics' &&
+                              location.pathname.startsWith(item.href));
+                          return (
+                            <Link
+                              key={item.href}
+                              to={item.href}
+                              onClick={(e) => {
+                                guardedClick(e, item.href, false, () =>
+                                  onClose()
+                                );
+                                setExpandedEpixSections((prev) =>
+                                  new Set(prev).add(section.label)
+                                );
+                              }}
+                              className={`flex items-center gap-2 px-3 py-1.5 text-sm transition-colors ${
+                                itemActive
+                                  ? 'bg-accent-dark text-white'
+                                  : 'text-body hover:bg-hover-soft hover:text-heading'
+                              }`}
+                              title={collapsed ? item.label : undefined}
+                              aria-current={itemActive ? 'page' : undefined}
+                            >
+                              <item.icon
+                                className="w-4 h-4 flex-shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span
+                                className={`truncate ${
+                                  collapsed ? 'lg:hidden' : ''
+                                }`}
+                              >
+                                {item.label}
+                              </span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>

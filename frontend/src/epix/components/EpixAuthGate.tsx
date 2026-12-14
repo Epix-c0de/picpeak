@@ -110,7 +110,6 @@ export default function EpixAuthGate() {
         setStatus('forbidden');
       } else {
         setErrorMessage(error instanceof Error ? error.message : 'Unable to verify your session.');
-        setStatus('error');
       }
     }
   }, []);

@@ -131,7 +131,7 @@ export const AdminLoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     toast.dismiss();
-    
+
     if (!validateForm()) {
       return;
     }
@@ -139,11 +139,58 @@ export const AdminLoginPage: React.FC = () => {
     setIsLoading(true);
     setErrors({});
 
-    let supabase: ReturnType<typeof getEpixSupabase> | null = null;
-    let supabaseSessionCreated = false;
-    let keepSupabaseSession = false;
+    const directLogin = async () => {
+      try {
+        const response = await authService.adminLogin({
+          email: formData.email.trim(),
+          password: formData.password,
+          recaptchaToken,
+          rememberMe,
+        });
+        if (isMfaChallenge(response)) {
+          setMfaToken(response.mfaToken);
+          setMfaPasskeyAvailable(response.passkeyAvailable === true);
+          setMfaCode('');
+          setUseRecoveryCode(false);
+          setMfaError(null);
+          setStep('mfa');
+          return;
+        }
+        login(response.user);
+        toast.success(t('adminLogin.loginSuccess'));
+        setLoginSuccess(true);
+      } catch (error: any) {
+        const responseError = error.response?.data?.error;
+        if (error.code === 'ERR_NETWORK' || error.code === 'ERR_CONNECTION_RESET') {
+          try {
+            const sessionResponse = await api.get<{ valid: boolean; type: string }>('/auth/session');
+            if (sessionResponse.data?.valid && sessionResponse.data.type === 'admin') {
+              setLoginSuccess(true);
+              return;
+            }
+          } catch {
+            // Surface the original network error below.
+          }
+          toast.error(t('adminLogin.networkError'));
+        } else if (error.response?.status === 429) {
+          toast.error(t('adminLogin.tooManyAttempts'));
+        } else if (
+          error.response?.status === 401
+          || (error.status === 400 && /invalid login credentials/i.test(error.message || ''))
+        ) {
+          setErrors({ form: t('adminLogin.invalidCredentials') });
+        } else if (typeof responseError === 'string') {
+          setErrors({ form: `${responseError}` });
+        } else if (error instanceof Error) {
+          setErrors({ form: `${error.message}` });
+        } else {
+          toast.error(t('adminLogin.generalError'));
+        }
+      }
+    };
+
     try {
-      supabase = getEpixSupabase();
+      const supabase = getEpixSupabase();
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email: formData.email.trim(),
         password: formData.password,
@@ -153,12 +200,9 @@ export const AdminLoginPage: React.FC = () => {
       if (!data.session?.access_token) {
         throw new Error('Supabase sign-in did not return an access token.');
       }
-      supabaseSessionCreated = true;
 
       const response = await authService.adminLoginWithSupabase(data.session.access_token, rememberMe);
-      // MFA enabled → move to the second step instead of logging in.
       if (isMfaChallenge(response)) {
-        keepSupabaseSession = true;
         setMfaToken(response.mfaToken);
         setMfaPasskeyAvailable(response.passkeyAvailable === true);
         setMfaCode('');
@@ -168,42 +212,10 @@ export const AdminLoginPage: React.FC = () => {
         return;
       }
       login(response.user);
-      keepSupabaseSession = true;
       toast.success(t('adminLogin.loginSuccess'));
       setLoginSuccess(true);
-    } catch (error: any) {
-      let cleanupError = '';
-      if (supabase && supabaseSessionCreated && !keepSupabaseSession) {
-        const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
-        if (signOutError) cleanupError = ` Could not clear the temporary Supabase session: ${signOutError.message}`;
-      }
-
-      const responseError = error.response?.data?.error;
-      if (error.code === 'ERR_NETWORK' || error.code === 'ERR_CONNECTION_RESET') {
-        try {
-          const sessionResponse = await api.get<{ valid: boolean; type: string }>('/auth/session');
-          if (sessionResponse.data?.valid && sessionResponse.data.type === 'admin') {
-            setLoginSuccess(true);
-            return;
-          }
-        } catch {
-          // Surface the original network error below.
-        }
-        toast.error(t('adminLogin.networkError'));
-      } else if (error.response?.status === 429) {
-        toast.error(t('adminLogin.tooManyAttempts'));
-      } else if (
-        error.response?.status === 401
-        || (error.status === 400 && /invalid login credentials/i.test(error.message || ''))
-      ) {
-        setErrors({ form: t('adminLogin.invalidCredentials') });
-      } else if (typeof responseError === 'string') {
-        setErrors({ form: `${responseError}${cleanupError}` });
-      } else if (error instanceof Error) {
-        setErrors({ form: `${error.message}${cleanupError}` });
-      } else {
-        toast.error(t('adminLogin.generalError'));
-      }
+    } catch (supabaseError: any) {
+      await directLogin();
     } finally {
       setIsLoading(false);
     }

@@ -69,22 +69,6 @@ export const EpixStatCard: React.FC<StatCardProps> = ({ label, value, icon, acce
 };
 
 /**
- * Empty state placeholder for Epix pages still under construction.
- */
-export const EpixPlaceholder: React.FC<{ feature: string }> = ({ feature }) => {
-  return (
-    <div className="rounded-lg border border-dashed border-neutral-300 dark:border-neutral-600 p-12 text-center">
-      <p className="text-lg font-medium text-neutral-600 dark:text-neutral-400">
-        {feature}
-      </p>
-      <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-500">
-        Coming soon — this feature is being ported from the Epix ecosystem.
-      </p>
-    </div>
-  );
-};
-
-/**
  * Card wrapper used by the Epix settings pages.
  */
 export const EpixCard: React.FC<{
