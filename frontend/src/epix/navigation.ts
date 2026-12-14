@@ -44,7 +44,7 @@ export type EpixNavSection = {
  */
 export const epixNavigationSections: EpixNavSection[] = [
   {
-    label: 'Epix Packages & Media',
+    label: 'Packages & Media',
     icon: Package,
     items: [
       { label: 'Packages', href: '/admin/epix/packages', icon: Package },
@@ -53,17 +53,16 @@ export const epixNavigationSections: EpixNavSection[] = [
     ],
   },
   {
-    label: 'Epix Client Tools',
+    label: 'Client Tools',
     icon: MessageSquare,
     items: [
       { label: 'SMS Credits', href: '/admin/epix/settings/sms-credits', icon: Phone },
-      { label: 'USSD', href: '/admin/epix/settings/ussd', icon: Phone },
       { label: 'Delivery', href: '/admin/epix/settings/delivery', icon: Truck },
       { label: 'Support', href: '/admin/epix/support', icon: Headphones },
     ],
   },
   {
-    label: 'Epix Settings',
+    label: 'Settings',
     icon: Settings,
     items: [
       { label: 'Receipt', href: '/admin/epix/settings/receipt', icon: FileText },
