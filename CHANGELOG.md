@@ -5,6 +5,34 @@ All notable changes to PicPeak will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.212.7](https://github.com/PicPeak/picpeak/compare/v3.212.6...v3.212.7) (2026-12-20)
+
+
+### Bug Fixes
+
+* **customers:** status changes only through deactivate and reactivate (stable) ([#2861](https://github.com/PicPeak/picpeak/issues/2861)) ([2fa8749](https://github.com/PicPeak/picpeak/commit/2fa8749f346326d280649c2b7867e8d165c9c8e5))
+* **deps:** semver 7.8.6 / 6.3.2 and minimatch 11.0.10 for the image scan (stable) ([#2854](https://github.com/PicPeak/picpeak/issues/2854)) ([99fbf00](https://github.com/PicPeak/picpeak/commit/99fbf001212aa77ce67995fe7f3233dd9778a696))
+* **guests:** include color labels in per-guest exports and guest list stats (stable) ([#2858](https://github.com/PicPeak/picpeak/issues/2858)) ([fb30bff](https://github.com/PicPeak/picpeak/commit/fb30bff668bb9c9c1528c2e7860cfacfe656f5a1))
+
+## [3.212.6](https://github.com/PicPeak/picpeak/compare/v3.212.5...v3.212.6) (2026-12-18)
+
+
+### Bug Fixes
+
+* **ml:** authenticate and cap chunked uploads before parsing (stable) ([#2846](https://github.com/PicPeak/picpeak/issues/2846)) ([6c32478](https://github.com/PicPeak/picpeak/commit/6c32478e4f5308ce028f5fde2badb8d83f1876ee))
+
+## [3.212.5](https://github.com/PicPeak/picpeak/compare/v3.212.4...v3.212.5) (2026-12-14)
+
+
+### Bug Fixes
+
+* **gallery:** a filter change no longer throws the view back up to the hero (stable) ([#2792](https://github.com/PicPeak/picpeak/issues/2792)) ([d958990](https://github.com/PicPeak/picpeak/commit/d9589903341e4776c01c98d962dbfec70f7ad59a))
+* **gallery:** iOS asks for another tap to save to Photos instead of falling back to a zip (stable) ([#2793](https://github.com/PicPeak/picpeak/issues/2793)) ([6dc16ce](https://github.com/PicPeak/picpeak/commit/6dc16ceb6a25805680f549a9967f5a7daade8048))
+* **gallery:** the Liked filter keeps the viewer's own likes when like counts are hidden ([#2791](https://github.com/PicPeak/picpeak/issues/2791)) ([788497c](https://github.com/PicPeak/picpeak/commit/788497ce219facb7178980fe4e78128a644cc242))
+* **gallery:** tile badges follow the feedback settings and no longer cover the approve / reject mark (stable) ([#2779](https://github.com/PicPeak/picpeak/issues/2779)) ([6b94ac0](https://github.com/PicPeak/picpeak/commit/6b94ac093d37c61d65f17474156fa929a71c84a8))
+* **slideshow:** a slideshow pinned to a folder counts and serves its photos (stable) ([#2798](https://github.com/PicPeak/picpeak/issues/2798)) ([6dae994](https://github.com/PicPeak/picpeak/commit/6dae994fa2f734345ac27beee2ed4fb72ff9dd3b))
+* **upload:** a chunked upload into the Collages category is a collage ([#2796](https://github.com/PicPeak/picpeak/issues/2796)) ([5adf6cb](https://github.com/PicPeak/picpeak/commit/5adf6cb17f6c081ef4cba4f53f3d13fe920b6fff))
+
 ## [3.212.4](https://github.com/PicPeak/picpeak/compare/v3.212.3...v3.212.4) (2026-12-08)
 
 
