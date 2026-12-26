@@ -60,6 +60,7 @@ import {
   useSettingsNavGroups,
 } from '../../features/settings/settingsNav';
 import { SectionPageHeader } from '../../components/admin/SectionPageHeader';
+import { ReceiptPage, PaymentGatewayPage, SMSCreditsPage, DeliveryPage } from '../../epix';
 import type { FeatureKey } from '../../services/featureFlags.service';
 
 // Tab keys, permissions and the grouped navigation live in
@@ -223,7 +224,7 @@ export const SettingsPage: React.FC = () => {
   // header (FeaturesTab has its own icon+title+description block), skip
   // the Settings shell's section heading so the layout doesn't double
   // up.
-  const TABS_WITH_OWN_HEADER: TabType[] = ['features', 'email', 'branding', 'eventTypes', 'backup', 'cms', 'contracts', 'users'];
+  const TABS_WITH_OWN_HEADER: TabType[] = ['features', 'email', 'branding', 'eventTypes', 'backup', 'cms', 'contracts', 'users', 'paymentGateway', 'receipt', 'smsCredits', 'delivery'];
   const showSectionHeading = !TABS_WITH_OWN_HEADER.includes(activeTab);
 
   return (
@@ -303,6 +304,10 @@ export const SettingsPage: React.FC = () => {
 
           {activeTab === 'sso' && <SsoTab />}
           {activeTab === 'payments' && isSuperAdmin && <PaymentsTab />}
+          {activeTab === 'paymentGateway' && <PaymentGatewayPage />}
+          {activeTab === 'receipt' && <ReceiptPage />}
+          {activeTab === 'smsCredits' && <SMSCreditsPage />}
+          {activeTab === 'delivery' && <DeliveryPage />}
 
           {activeTab === 'security' && (
             <SecurityTab

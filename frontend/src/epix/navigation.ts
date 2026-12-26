@@ -1,15 +1,14 @@
 /**
- * Epix navigation — grouped, iconised, collapsible sections.
+ * Epix navigation — flat top-level links rendered in PicPeak's main sidebar.
  *
- * Only Epix-ONLY features are listed here. Overlapping features
- * (Analytics, Bookings, Clients, Transactions, Reviews, Branding,
- * Watermark, Payment Gateway, Security, Storage) are hidden — users
- * reach them through PicPeak's own navigation instead.
+ * No dropdowns / collapsible groups: every page is a direct entry, styled
+ * exactly like PicPeak's own nav items (Dashboard, CRM, Accounting...).
+ * The settings pages (Receipt, Payment Gateway, SMS Credits, Delivery) do
+ * NOT live here — they are tabs inside PicPeak's main Settings page
+ * (features/settings/settingsNav.tsx).
  *
- * Epix-only pages render INSIDE PicPeak's AdminLayout (one nav for the
- * whole app), via /admin/epix/* routes protected by EpixAuthRequire.
- *
- * Icons use lucide-react (same library PicPeak already uses).
+ * Epix-only pages render INSIDE PicPeak's AdminLayout via /admin/epix/*
+ * routes, sharing the PicPeak admin session (one dashboard, one login).
  */
 
 import {
@@ -19,68 +18,30 @@ import {
   MessageSquare,
   Bell,
   Headphones,
-  Settings,
-  FileText,
-  Phone,
-  Truck,
-  CreditCard,
+  type LucideIcon,
 } from 'lucide-react';
 
-type EpixNavItem = {
+export type EpixNavItem = {
   label: string;
   href: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: LucideIcon;
 };
 
-export type EpixNavSection = {
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  items: EpixNavItem[];
-};
-
-/**
- * Collapsible sections. Order = visual order in the sidebar.
- * Only Epix-only features — overlapping ones live in PicPeak's nav.
- */
-export const epixNavigationSections: EpixNavSection[] = [
-  {
-    label: 'Packages & Media',
-    icon: Package,
-    items: [
-      { label: 'Packages', href: '/admin/epix/packages', icon: Package },
-      { label: 'BTS & Posts', href: '/admin/epix/bts', icon: Film },
-      { label: 'Social', href: '/admin/epix/social', icon: Globe },
-    ],
-  },
-  {
-    label: 'Client Tools',
-    icon: MessageSquare,
-    items: [
-      { label: 'SMS Credits', href: '/admin/epix/settings/sms-credits', icon: Phone },
-      { label: 'Delivery', href: '/admin/epix/settings/delivery', icon: Truck },
-      { label: 'Support', href: '/admin/epix/support', icon: Headphones },
-    ],
-  },
-  {
-    label: 'Settings',
-    icon: Settings,
-    items: [
-      { label: 'Receipt', href: '/admin/epix/settings/receipt', icon: FileText },
-      { label: 'Payment Gateway', href: '/admin/epix/settings/payment', icon: CreditCard },
-      { label: 'Inbox', href: '/admin/epix/inbox', icon: MessageSquare },
-      { label: 'Notifications', href: '/admin/epix/notifications', icon: Bell },
-    ],
-  },
+export const epixNavigationItems: EpixNavItem[] = [
+  { label: 'Packages', href: '/admin/epix/packages', icon: Package },
+  { label: 'BTS & Posts', href: '/admin/epix/bts', icon: Film },
+  { label: 'Social', href: '/admin/epix/social', icon: Globe },
+  { label: 'Support', href: '/admin/epix/support', icon: Headphones },
+  { label: 'Inbox', href: '/admin/epix/inbox', icon: MessageSquare },
+  { label: 'Notifications', href: '/admin/epix/notifications', icon: Bell },
 ];
 
 /**
- * Flat backward-compatible list (nameKey / href / icon / permission).
+ * Backward-compatible flat list (nameKey / href / icon / permission).
  */
-export const epixNavigation = epixNavigationSections.flatMap((section) =>
-  section.items.map((item) => ({
-    nameKey: item.label,
-    href: item.href,
-    icon: item.icon,
-    permission: false,
-  }))
-);
+export const epixNavigation = epixNavigationItems.map((item) => ({
+  nameKey: item.label,
+  href: item.href,
+  icon: item.icon,
+  permission: false,
+}));

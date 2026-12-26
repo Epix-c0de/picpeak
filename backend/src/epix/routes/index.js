@@ -13,7 +13,10 @@ const { requireEpixAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
-// All Epix routes require an authenticated admin session.
+// Public version info for the super-admin dashboard update alert.
+router.use('/public', require('./public'));
+
+// All other Epix routes require an authenticated admin session.
 router.use(requireEpixAuth);
 
 router.use('/auth', require('./auth'));

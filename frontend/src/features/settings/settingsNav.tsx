@@ -90,6 +90,11 @@ export type SettingsTab =
   | 'accounting'
   | 'whatsapp'
   | 'slideshow'
+  // Studio operations: payment gateway, receipts, SMS credits, delivery.
+  | 'paymentGateway'
+  | 'receipt'
+  | 'smsCredits'
+  | 'delivery'
   // People & access — user management moved out of the top-level sidebar.
   | 'users'
   // System health moved out of the top-level sidebar. Sits next to
@@ -127,6 +132,7 @@ export const ALL_SETTINGS_TABS: SettingsTab[] = [
   'status', 'health', 'analytics', 'backup',
   'businessProfile', 'crm', 'briefTemplates', 'contracts', 'accounting', 'whatsapp',
   'slideshow',
+  'paymentGateway', 'receipt', 'smsCredits', 'delivery',
 ];
 
 export const DEFAULT_SETTINGS_TAB: SettingsTab = 'features';
@@ -183,6 +189,10 @@ export const SETTINGS_TAB_PERMISSIONS: Record<SettingsTab, string[]> = {
   accounting:        ['settings.view', 'settings.banking', 'accounting.view', 'accounting.manage'],
   whatsapp:          ['settings.view', 'whatsapp.view', 'whatsapp.manage'],
   slideshow:         ['settings.view'],
+  paymentGateway:    ['settings.view'],
+  receipt:           ['settings.view'],
+  smsCredits:        ['settings.view'],
+  delivery:          ['settings.view'],
   transfers:         ['settings.view'],
   // Deliberately NOT carrying the `settings.view` baseline: every other tab
   // lists it as "can read settings at all", but user management was gated on
@@ -321,6 +331,10 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
       label: t('settings.groups.integrations', 'Integrations'),
       items: [
         ...(isSuperAdmin ? [{ key: 'payments' as const, label: t('settings.payments.title', 'Payments'), icon: CreditCard }] : []),
+        { key: 'paymentGateway', label: 'Payment Gateway', icon: CreditCard },
+        { key: 'receipt',        label: 'Receipts',        icon: Receipt },
+        { key: 'smsCredits',     label: 'SMS Credits',     icon: Smartphone },
+        { key: 'delivery',       label: 'Delivery',        icon: SendIcon },
         { key: 'apiTokens', label: t('settings.apiTokens.title', 'API Tokens'), icon: KeyRound },
         { key: 'webhooks',  label: t('settings.webhooks.title',  'Webhooks'),   icon: Webhook },
       ],

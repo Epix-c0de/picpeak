@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+﻿import React, { useState, useEffect, useCallback } from 'react';
 import { EpixPage, EpixCard, EpixField, EpixToggle } from '../../components/EpixPage';
 import { epixSettings } from '../../lib/api';
 import { Save, Check } from 'lucide-react';
@@ -104,7 +104,7 @@ const BrandingPage: React.FC = () => {
         <div className="space-y-4">
           <EpixCard title="Brand Identity" description="Shown to clients on galleries and receipts">
             <div className="space-y-3">
-              <EpixField label="Brand Name" value={form.brand_name} onChange={set('brand_name')} placeholder="Epix Visuals" />
+              <EpixField label="Brand Name" value={form.brand_name} onChange={set('brand_name')} placeholder="Your Studio" />
               <EpixField label="Tagline" value={form.tagline} onChange={set('tagline')} placeholder="Professional Photography" />
               <EpixField
                 label="Logo URL"
@@ -118,8 +118,8 @@ const BrandingPage: React.FC = () => {
 
           <EpixCard title="App Appearance" description="Branding on the mobile apps">
             <div className="space-y-3">
-              <EpixField label="App Display Name" value={form.app_display_name} onChange={set('app_display_name')} placeholder="Epix Visuals" />
-              <EpixField label="Default Watermark Text" value={form.watermark_text} onChange={set('watermark_text')} placeholder="© Epix Visuals" />
+              <EpixField label="App Display Name" value={form.app_display_name} onChange={set('app_display_name')} placeholder="Your Studio" />
+              <EpixField label="Default Watermark Text" value={form.watermark_text} onChange={set('watermark_text')} placeholder="Â© Your Studio" />
             </div>
           </EpixCard>
 
@@ -169,7 +169,7 @@ const BrandingPage: React.FC = () => {
               <div className="mt-4 rounded-lg border border-dashed border-neutral-300 dark:border-neutral-600 p-4">
                 <p className="text-xs uppercase tracking-wider text-neutral-400">Gallery watermark</p>
                 <p className="mt-1.5 text-sm italic text-neutral-600 dark:text-neutral-300">
-                  {form.watermark_text || '© Your Brand'}
+                  {form.watermark_text || 'Â© Your Brand'}
                 </p>
               </div>
               <div className="mt-4 flex flex-wrap justify-center gap-1.5">
@@ -185,7 +185,7 @@ const BrandingPage: React.FC = () => {
               </div>
             </div>
             <p className="mt-3 text-center text-[11px] text-neutral-400">
-              App display name: <span className="font-semibold">{form.app_display_name || form.brand_name || '—'}</span>
+              App display name: <span className="font-semibold">{form.app_display_name || form.brand_name || 'â€”'}</span>
             </p>
           </EpixCard>
         </div>

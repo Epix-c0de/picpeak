@@ -108,32 +108,17 @@ import {
 } from './pages/customer';
 import { CustomerAuthProvider } from './contexts/CustomerAuthContext';
 import { AdminLayout, AdminAuthWrapper } from './components/admin';
-// Epix feature layer — authenticated independently through shared Supabase Auth.
+// Feature pages rendered inside the single PicPeak admin dashboard. Settings
+// tabs live in SettingsPage; only standalone pages are routed here.
 import {
-  BookingsPage as EpixBookingsPage,
   PackagesPage,
-  ClientsPage,
-  TransactionsPage,
-  ReviewsPage,
   BTSPage,
   SocialPage,
   InboxPage,
   NotificationsPage,
   SupportPage,
-  AnalyticsPage as EpixAnalyticsPage,
-  BrandingPage,
-  WatermarkPage,
-  ReceiptPage,
-  PaymentGatewayPage,
-  SMSCreditsPage,
-  USSDPage,
-  DeliveryPage,
-  SecurityPage,
-  StorageSettingsPage,
 } from './epix';
-import EpixAuthGate from './epix/components/EpixAuthGate';
 import EpixAuthRequire from './epix/components/EpixAuthRequire';
-import EpixLoginPage from './epix/pages/EpixLoginPage';
 import { ClientsLayout } from './components/admin/ClientsLayout';
 import { AccountingLayout, AccountingIndex } from './components/admin/AccountingLayout';
 import { AccountingInboxPage } from './pages/admin/accounting/AccountingInboxPage';
@@ -249,31 +234,9 @@ function RethrowRouteError(): never {
 const router = createBrowserRouter(
   createRoutesFromElements(
     <Route element={<RootLayout />} errorElement={<RethrowRouteError />}>
-    {/* Epix uses the shared Supabase project independently of PicPeak local admin auth. */}
-    <Route path="/epix/login" element={<EpixLoginPage />} />
-    <Route path="/epix" element={<EpixAuthGate />}>
-      <Route index element={<Navigate to="/epix/analytics" replace />} />
-      <Route path="bookings" element={<EpixBookingsPage />} />
-      <Route path="packages" element={<PackagesPage />} />
-      <Route path="clients" element={<ClientsPage />} />
-      <Route path="transactions" element={<TransactionsPage />} />
-      <Route path="reviews" element={<ReviewsPage />} />
-      <Route path="bts" element={<BTSPage />} />
-      <Route path="social" element={<SocialPage />} />
-      <Route path="inbox" element={<InboxPage />} />
-      <Route path="notifications" element={<NotificationsPage />} />
-      <Route path="support" element={<SupportPage />} />
-      <Route path="analytics" element={<EpixAnalyticsPage />} />
-      <Route path="settings/branding" element={<BrandingPage />} />
-      <Route path="settings/watermark" element={<WatermarkPage />} />
-      <Route path="settings/receipt" element={<ReceiptPage />} />
-      <Route path="settings/payment" element={<PaymentGatewayPage />} />
-      <Route path="settings/sms-credits" element={<SMSCreditsPage />} />
-      <Route path="settings/ussd" element={<USSDPage />} />
-      <Route path="settings/delivery" element={<DeliveryPage />} />
-      <Route path="settings/security" element={<SecurityPage />} />
-      <Route path="settings/storage" element={<StorageSettingsPage />} />
-    </Route>
+    {/* Legacy standalone paths now live in the one admin dashboard. */}
+    <Route path="/epix/login" element={<Navigate to="/admin/login" replace />} />
+    <Route path="/epix/*" element={<Navigate to="/admin/dashboard" replace />} />
     {/* Public gallery routes */}
     <Route path="/gallery/preview" element={<PreviewPage />} />
     {/* Photo sales: buyer access page; the
@@ -577,26 +540,21 @@ const router = createBrowserRouter(
         <Route path="backup"       element={<Navigate to="/admin/settings?tab=backup"     replace />} />
         <Route path="cms"          element={<Navigate to="/admin/settings?tab=cms"        replace />} />
 
-        {/* Epix-only pages within PicPeak's single navigation (AdminLayout).
-            EpixAuthRequire checks the Epix Supabase session; the layout
-            (sidebar + header) is PicPeak's — one nav for the whole app.
-            Overlapping features (Analytics, Bookings, Clients, Transactions,
-            Reviews, Branding, Watermark, Security, Storage) live in PicPeak's
-            own nav — only Epix-only features are listed here. */}
+        {/* Studio tool pages inside the single admin dashboard (AdminLayout). */}
         <Route path="epix" element={<EpixAuthRequire />}>
-          {/* Epix-only media & client tools */}
+          <Route index element={<Navigate to="/admin/dashboard" replace />} />
           <Route path="packages" element={<PackagesPage />} />
           <Route path="bts" element={<BTSPage />} />
           <Route path="social" element={<SocialPage />} />
           <Route path="inbox" element={<InboxPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="support" element={<SupportPage />} />
-          {/* Epix-only settings (not in PicPeak's Settings tabs) */}
-          <Route path="settings/receipt" element={<ReceiptPage />} />
-          <Route path="settings/payment" element={<PaymentGatewayPage />} />
-          <Route path="settings/sms-credits" element={<SMSCreditsPage />} />
-          <Route path="settings/ussd" element={<USSDPage />} />
-          <Route path="settings/delivery" element={<DeliveryPage />} />
+          {/* Old settings URLs now live as tabs in the main Settings page. */}
+          <Route path="settings/receipt" element={<Navigate to="/admin/settings?tab=receipt" replace />} />
+          <Route path="settings/payment" element={<Navigate to="/admin/settings?tab=paymentGateway" replace />} />
+          <Route path="settings/sms-credits" element={<Navigate to="/admin/settings?tab=smsCredits" replace />} />
+          <Route path="settings/delivery" element={<Navigate to="/admin/settings?tab=delivery" replace />} />
+          <Route path="settings/*" element={<Navigate to="/admin/settings" replace />} />
         </Route>
 
         <Route index element={<Navigate to="/admin/dashboard" replace />} />

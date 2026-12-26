@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+﻿import React, { useState, useEffect, useCallback } from 'react';
 import { EpixPage, EpixCard, EpixField, EpixToggle } from '../../components/EpixPage';
 import { epixSettings } from '../../lib/api';
 import { Save, Check, QrCode } from 'lucide-react';
@@ -22,7 +22,7 @@ const SAMPLE_AMOUNT = 35000;
 
 const ReceiptPage: React.FC = () => {
   const [form, setForm] = useState({
-    business_name: 'Epix Visuals',
+    business_name: 'Your Studio',
     business_tagline: '',
     logo_url: '',
     phone: '',
@@ -53,7 +53,7 @@ const ReceiptPage: React.FC = () => {
       const r = res?.receipt;
       if (r) {
         setForm({
-          business_name: r.business_name || 'Epix Visuals',
+          business_name: r.business_name || 'Your Studio',
           business_tagline: r.business_tagline || '',
           logo_url: r.logo_url || '',
           phone: r.phone || '',
@@ -254,7 +254,7 @@ const ReceiptPage: React.FC = () => {
 
         {/* Live preview */}
         <div className="lg:sticky lg:top-6 h-fit">
-          <EpixCard title="Live Preview" description="Sample receipt — KES 35,000 booking">
+          <EpixCard title="Live Preview" description="Sample receipt â€” KES 35,000 booking">
             <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 overflow-hidden">
               {/* Header */}
               <div
@@ -276,7 +276,7 @@ const ReceiptPage: React.FC = () => {
                   className={`font-bold ${template === 'minimal' ? 'text-neutral-900 dark:text-neutral-100' : 'text-white'}`}
                   style={template === 'minimal' ? { color: primaryColor } : undefined}
                 >
-                  {form.business_name || 'Epix Visuals'}
+                  {form.business_name || 'Your Studio'}
                 </p>
                 {template !== 'minimal' && form.business_tagline && (
                   <p className="text-xs text-white/70">{form.business_tagline}</p>
@@ -338,7 +338,7 @@ const ReceiptPage: React.FC = () => {
                 {(form.till_number || form.paybill_number) && (
                   <p className="text-center text-[11px] text-neutral-400">
                     M-Pesa: {form.paybill_number || form.till_number}
-                    {form.business_short_code ? ` · A/C ${form.business_short_code}` : ''}
+                    {form.business_short_code ? ` Â· A/C ${form.business_short_code}` : ''}
                   </p>
                 )}
               </div>

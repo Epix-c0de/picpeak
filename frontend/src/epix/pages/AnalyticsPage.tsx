@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+﻿import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { EpixPage, EpixStatCard } from '../components/EpixPage';
 import { epixAnalytics } from '../lib/api';
@@ -82,7 +82,7 @@ const AnalyticsPage: React.FC = () => {
 
   return (
     <EpixPage
-      title={`${greeting} 👋`}
+      title={`${greeting} ðŸ‘‹`}
       subtitle="Here's what's happening in your business today"
     >
       {/* Revenue hero */}
@@ -199,7 +199,7 @@ const AnalyticsPage: React.FC = () => {
             onClick={() => navigate('/epix/clients')}
             className="text-xs font-bold text-accent-dark hover:underline"
           >
-            View all →
+            View all â†’
           </button>
         </div>
         <div className="overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900">
@@ -235,7 +235,7 @@ const AnalyticsPage: React.FC = () => {
                     </td>
                     <td className="px-4 py-3">
                       <span className="font-mono text-sm font-bold tracking-wider text-accent-dark">
-                        {g.access_code || '—'}
+                        {g.access_code || 'â€”'}
                       </span>
                     </td>
                     <td className="px-4 py-3">
@@ -271,7 +271,7 @@ const AnalyticsPage: React.FC = () => {
               onClick={() => navigate('/epix/clients')}
               className="text-xs font-bold text-accent-dark hover:underline"
             >
-              View all →
+              View all â†’
             </button>
           </div>
           <div className="space-y-2">
@@ -312,10 +312,10 @@ const AnalyticsPage: React.FC = () => {
         </span>
         <span className="flex-1">
           <span className="block text-sm font-semibold text-neutral-800 dark:text-neutral-200">
-            Need help? Chat with the Epix team
+            Need help? Chat with our team
           </span>
           <span className="block text-xs text-neutral-500 dark:text-neutral-400">
-            Support is online — typically replies within minutes
+            Support is online â€” typically replies within minutes
           </span>
         </span>
         <Send className="h-4 w-4 text-neutral-400" />

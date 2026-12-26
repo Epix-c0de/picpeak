@@ -26,7 +26,6 @@ import { useLocalizedDate } from '../../hooks/useLocalizedDate';
 import { useMutationWithToast } from '../../hooks';
 
 import { Button, Card, Loading } from '../../components/common';
-import { UpdateNotification } from '../../components/admin/UpdateNotification';
 import { SectionPageHeader } from '../../components/admin/SectionPageHeader';
 import { WhatsNewBanner } from '../../components/admin/WhatsNewBanner';
 import { CrmOverviewSection } from '../../components/admin/CrmOverviewSection';
@@ -294,10 +293,8 @@ export const AdminDashboard: React.FC = () => {
 
   return (
     <div>
-      {/* After-update "What's New" highlights (above the update banner) */}
+      {/* After-update "What's New" highlights */}
       <WhatsNewBanner />
-      {/* Update Notification */}
-      <UpdateNotification />
 
       <SectionPageHeader
         icon={LayoutDashboard}

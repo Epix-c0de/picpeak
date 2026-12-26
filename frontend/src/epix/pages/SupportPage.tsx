@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+﻿import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { EpixPage } from '../components/EpixPage';
 import { epixSupport } from '../lib/api';
 import { Send, MessageCircle, ShieldCheck, Zap, Bug, CreditCard } from 'lucide-react';
@@ -65,7 +65,7 @@ const SupportPage: React.FC = () => {
   return (
     <EpixPage
       title="Support"
-      subtitle="Chat directly with the Epix Visuals team"
+      subtitle="Chat directly with the our support team"
       actions={
         <span className="flex items-center gap-1.5 rounded-lg bg-green-100 dark:bg-green-900/30 px-3 py-1.5 text-xs font-semibold text-green-700 dark:text-green-400">
           <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
@@ -84,10 +84,10 @@ const SupportPage: React.FC = () => {
                 <MessageCircle className="w-6 h-6" />
               </span>
               <p className="mt-3 text-sm font-medium text-neutral-600 dark:text-neutral-300">
-                Start a conversation with the Epix team
+                Start a conversation with our team
               </p>
               <p className="mt-1 text-xs text-neutral-400">
-                Questions about billing, features or bugs — we're here to help
+                Questions about billing, features or bugs â€” we're here to help
               </p>
             </div>
           ) : (
@@ -102,7 +102,7 @@ const SupportPage: React.FC = () => {
                   }`}>
                     {!mine && (
                       <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-accent-dark">
-                        Epix Support
+                        Support
                       </p>
                     )}
                     <p className="whitespace-pre-wrap text-sm leading-relaxed">{m.content}</p>

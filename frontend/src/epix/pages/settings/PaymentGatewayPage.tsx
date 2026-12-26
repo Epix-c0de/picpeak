@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+﻿import React, { useState, useEffect, useCallback } from 'react';
 import { EpixPage, EpixCard, EpixField, EpixToggle } from '../../components/EpixPage';
 import { epixSettings } from '../../lib/api';
 import { Save, Check, Smartphone, ShieldCheck } from 'lucide-react';
@@ -123,14 +123,14 @@ const PaymentGatewayPage: React.FC = () => {
             />
             {!hasRecord && (
               <p className="mt-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
-                No gateway configured yet — fill in your till or paybill below and save.
+                No gateway configured yet â€” fill in your till or paybill below and save.
               </p>
             )}
           </EpixCard>
 
           <EpixCard title="M-Pesa Details" description="Daraja till or paybill your clients pay into">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <EpixField label="Business Name" value={form.business_name} onChange={set('business_name')} placeholder="Epix Visuals" />
+              <EpixField label="Business Name" value={form.business_name} onChange={set('business_name')} placeholder="Your Studio" />
               <EpixField label="Shortcode" value={form.shortcode} onChange={set('shortcode')} placeholder="e.g. 174379" />
               <EpixField label="Till Number" value={form.till_number} onChange={set('till_number')} placeholder="e.g. 123456" />
               <EpixField label="Paybill Number" value={form.paybill_number} onChange={set('paybill_number')} placeholder="e.g. 4075981" />
@@ -140,7 +140,7 @@ const PaymentGatewayPage: React.FC = () => {
 
           <EpixCard
             title="API Credentials"
-            description="Daraja app keys — stored encrypted, never displayed back"
+            description="Daraja app keys â€” stored encrypted, never displayed back"
           >
             {hasCredentials && (
               <p className="mb-3 flex items-center gap-1.5 rounded-lg bg-green-50 px-3 py-2 text-xs text-green-700 dark:bg-green-900/20 dark:text-green-400">
@@ -154,21 +154,21 @@ const PaymentGatewayPage: React.FC = () => {
                 value={secrets.consumer_key}
                 onChange={setSecret('consumer_key')}
                 type="password"
-                placeholder="•••••••• (leave blank to keep current)"
+                placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢ (leave blank to keep current)"
               />
               <EpixField
                 label="Consumer Secret"
                 value={secrets.consumer_secret}
                 onChange={setSecret('consumer_secret')}
                 type="password"
-                placeholder="•••••••• (leave blank to keep current)"
+                placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢ (leave blank to keep current)"
               />
               <EpixField
                 label="Passkey"
                 value={secrets.passkey}
                 onChange={setSecret('passkey')}
                 type="password"
-                placeholder="•••••••• (leave blank to keep current)"
+                placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢ (leave blank to keep current)"
               />
               <p className="flex items-start gap-1.5 text-[11px] text-neutral-400">
                 <ShieldCheck className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
@@ -188,7 +188,7 @@ const PaymentGatewayPage: React.FC = () => {
                   <Smartphone className="w-4 h-4" />
                 </span>
                 <p>
-                  <span className="font-semibold text-neutral-800 dark:text-neutral-200">STK Push</span> — the
+                  <span className="font-semibold text-neutral-800 dark:text-neutral-200">STK Push</span> â€” the
                   client enters their M-Pesa PIN on their phone when checking out a paid gallery or package.
                 </p>
               </div>
@@ -197,7 +197,7 @@ const PaymentGatewayPage: React.FC = () => {
                   <ShieldCheck className="w-4 h-4" />
                 </span>
                 <p>
-                  <span className="font-semibold text-neutral-800 dark:text-neutral-200">Confirmed server-side</span> — a
+                  <span className="font-semibold text-neutral-800 dark:text-neutral-200">Confirmed server-side</span> â€” a
                   gallery is only marked paid after Safaricom's callback verifies the payment.
                 </p>
               </div>
@@ -214,9 +214,9 @@ const PaymentGatewayPage: React.FC = () => {
               </p>
             </div>
             <div className="mt-3 space-y-1.5 text-xs text-neutral-500 dark:text-neutral-400">
-              <p>Till: <span className="font-mono font-semibold">{form.till_number || '—'}</span></p>
-              <p>Paybill: <span className="font-mono font-semibold">{form.paybill_number || '—'}</span></p>
-              <p>Business: <span className="font-semibold">{form.business_name || '—'}</span></p>
+              <p>Till: <span className="font-mono font-semibold">{form.till_number || 'â€”'}</span></p>
+              <p>Paybill: <span className="font-mono font-semibold">{form.paybill_number || 'â€”'}</span></p>
+              <p>Business: <span className="font-semibold">{form.business_name || 'â€”'}</span></p>
             </div>
           </EpixCard>
         </div>

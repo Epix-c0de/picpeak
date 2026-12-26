@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+﻿import React, { useState, useEffect, useCallback } from 'react';
 import { EpixPage, EpixCard, EpixField } from '../../components/EpixPage';
 import { epixSettings } from '../../lib/api';
 import { Save, Check, Image } from 'lucide-react';
@@ -27,7 +27,7 @@ const positionClass = (p: Position) => {
 };
 
 const WatermarkPage: React.FC = () => {
-  const [text, setText] = useState('© Epix Visuals');
+  const [text, setText] = useState('Â© Your Studio');
   const [preset, setPreset] = useState<string>('center');
   const [opacity, setOpacity] = useState(30);
   const [rotation, setRotation] = useState(45);
@@ -42,7 +42,7 @@ const WatermarkPage: React.FC = () => {
       const res = await epixSettings.watermark.get();
       const w = res?.watermark;
       if (w) {
-        setText(w.watermark_text || '© Epix Visuals');
+        setText(w.watermark_text || 'Â© Your Studio');
         setOpacity(w.watermark_opacity ?? 30);
         setRotation(w.watermark_rotation ?? 45);
         setPosition((w.watermark_position as Position) || 'center');
@@ -96,7 +96,7 @@ const WatermarkPage: React.FC = () => {
       }`}
       style={{ opacity: opacity / 100, transform: `rotate(${rotation}deg)` }}
     >
-      {text || '© Epix Visuals'}
+      {text || 'Â© Your Studio'}
     </span>
   );
 
@@ -143,7 +143,7 @@ const WatermarkPage: React.FC = () => {
           {/* Controls */}
           <EpixCard title="Customize">
             <div className="space-y-4">
-              <EpixField label="Watermark Text" value={text} onChange={setText} placeholder="© Epix Visuals" />
+              <EpixField label="Watermark Text" value={text} onChange={setText} placeholder="Â© Your Studio" />
 
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
@@ -160,7 +160,7 @@ const WatermarkPage: React.FC = () => {
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <label className="text-xs font-bold uppercase tracking-wider text-neutral-400">Rotation</label>
-                  <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">{rotation}°</span>
+                  <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">{rotation}Â°</span>
                 </div>
                 <input
                   type="range" min={0} max={360} value={rotation}
@@ -207,7 +207,7 @@ const WatermarkPage: React.FC = () => {
                       className="select-none whitespace-nowrap text-sm font-bold text-white drop-shadow"
                       style={{ opacity: opacity / 100, transform: `rotate(${rotation}deg)` }}
                     >
-                      {text || '© Epix Visuals'}
+                      {text || 'Â© Your Studio'}
                     </span>
                   ))}
                 </div>
@@ -220,7 +220,7 @@ const WatermarkPage: React.FC = () => {
                 <p className="font-bold text-neutral-800 dark:text-neutral-200">{opacity}%</p>opacity
               </div>
               <div className="rounded-lg bg-neutral-100 dark:bg-neutral-800 py-2">
-                <p className="font-bold text-neutral-800 dark:text-neutral-200">{rotation}°</p>rotation
+                <p className="font-bold text-neutral-800 dark:text-neutral-200">{rotation}Â°</p>rotation
               </div>
               <div className="rounded-lg bg-neutral-100 dark:bg-neutral-800 py-2">
                 <p className="font-bold capitalize text-neutral-800 dark:text-neutral-200">{position.replace('-', ' ')}</p>position

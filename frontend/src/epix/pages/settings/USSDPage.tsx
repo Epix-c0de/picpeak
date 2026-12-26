@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+﻿import React, { useState, useEffect, useCallback } from 'react';
 import { EpixPage, EpixCard, EpixToggle } from '../../components/EpixPage';
 import { epixSettings } from '../../lib/api';
 import { Phone, Lock, Info, CheckCircle2 } from 'lucide-react';
@@ -45,7 +45,7 @@ const USSDPage: React.FC = () => {
           <Lock className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
             <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">
-              USSD is managed by the Epix platform team
+              USSD is managed by the platform team
             </p>
             <p className="mt-1 text-sm text-amber-700 dark:text-amber-400">
               {message}
@@ -149,7 +149,7 @@ const USSDPage: React.FC = () => {
               </li>
               <li className="flex gap-2.5">
                 <span className="mt-1.5 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-accent-dark" />
-                Works on every phone — ideal for clients outside smartphone reach.
+                Works on every phone â€” ideal for clients outside smartphone reach.
               </li>
             </ul>
           </EpixCard>
