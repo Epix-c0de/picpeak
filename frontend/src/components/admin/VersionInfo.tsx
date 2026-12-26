@@ -50,8 +50,11 @@ export const VersionInfo: React.FC = () => {
   // surfaces in the (super-)admin dashboard and is never exposed in
   // PicPeak's own /epix photographer nav. Non-super admins see nothing.
   const { isSuperAdmin } = usePermissions();
-  if (!isSuperAdmin) return null;
 
+  // Hooks must run before any conditional return: isSuperAdmin starts false
+  // and flips true once PermissionsContext resolves, and a hook count that
+  // changes between renders throws React #310 and takes the whole admin
+  // layout down to the error boundary (#1131-adjacent login-page crash).
   const [modalOpen, setModalOpen] = useState(false);
   // Re-render trigger so dismissing in the modal immediately hides the
   // chip without waiting for the next route change. State value is
@@ -70,6 +73,8 @@ export const VersionInfo: React.FC = () => {
     staleTime: 60 * 60 * 1000, // 1 hour
     retry: false
   });
+
+  if (!isSuperAdmin) return null;
 
   const channelBadge = versionInfo?.channel === 'beta' ? (
     <Badge tone="warning" caps className="ml-1">
