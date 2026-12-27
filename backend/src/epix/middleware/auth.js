@@ -68,7 +68,26 @@ async function resolvePicPeakAdmin(req) {
       logger.error('[epix] auth: failed to resolve profile for admin email');
       return { error: 'Unable to verify account role', status: 503 };
     }
-    const profile = profileResult.data?.[0];
+    let profile = profileResult.data?.[0];
+
+    // PicPeak admin accounts live in PicPeak's own admin_users table and are
+    // not required to exist in Supabase Auth. When no profile matches the
+    // admin email, fall back to the configured studio owner profile so the
+    // single PicPeak login opens the studio's existing data.
+    if (!profile) {
+      const fallbackId = (process.env.EPIX_FALLBACK_ADMIN_ID || '').trim();
+      if (fallbackId) {
+        const fallbackResult = await supabase.select(
+          'user_profiles',
+          `select=id,role,email&id=eq.${encodeURIComponent(fallbackId)}&limit=1`
+        );
+        if (fallbackResult.error) {
+          logger.error('[epix] auth: failed to resolve fallback profile');
+          return { error: 'Unable to verify account role', status: 503 };
+        }
+        profile = fallbackResult.data?.[0];
+      }
+    }
     if (!profile) {
       return { error: 'No photographer profile is linked to this admin account', status: 403 };
     }
