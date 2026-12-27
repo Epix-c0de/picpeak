@@ -13,7 +13,7 @@ const emailProcessor = require('../emailProcessor');
 const { ensureInt } = require('../../utils/numericHelpers');
 const { extendedLineColumns } = require('../../utils/lineItemTotals');
 const { frozenPaymentTerm } = require('./paymentTerm');
-const { cloneInvoiceLine, computeDueDate, ensureCustomerCanBill, formatMajor, getHierarchyHelpers, nextInvoiceNumber, resolveNetDaysForRow, isInvoiceEditable } = require('./helpers');
+const { cloneInvoiceLine, computeDueDate, ensureCustomerCanBill, formatMajor, getHierarchyHelpers, nextInvoiceNumber, resolveNetDaysForRow, isInvoiceEditable, issuedDraftDates } = require('./helpers');
 const { getInvoiceById, loadInvoiceLines } = require('./queries');
 const { createInvoice } = require('./create');
 const { buildInvoiceRenderContext } = require('./render');
@@ -193,8 +193,9 @@ async function sendInvoiceOnce(id, adminId, options = {}) {
   // The revision guards even zero-priced products without raw CRM queries.
   const claimed = await auditedUpdate(db, 'invoices', { id, status: invoice.status, ...(invoice.product_items_revision == null ? {} : { product_items_revision: invoice.product_items_revision }) }, {
     status: newStatus, sent_at: new Date(), pdf_path: storedPath, updated_at: new Date(),
-    // Sent, a held invoice (migration 358) is released.
+    // Sent, a held invoice (migration 358) or prior scheduled send failure (migration 399) is cleared.
     ...(invoice.send_held_at ? { send_held_at: null } : {}),
+    ...(invoice.last_send_error || invoice.last_send_failed_at ? { last_send_error: null, last_send_failed_at: null } : {}),
   }, { actor: adminId, source: 'invoice.send' });
   if (!claimed) {
     const current = await db('invoices').where({ id }).first('status');
@@ -541,6 +542,7 @@ async function sendStornoOnce(stornoId, adminId) {
     sent_at: new Date(),
     pdf_path: storedPath,
     updated_at: new Date(),
+    ...(storno.last_send_error || storno.last_send_failed_at ? { last_send_error: null, last_send_failed_at: null } : {}),
   }, { actor: adminId, source: 'invoice.storno.send' });
   if (!claimed) return { status: 'sent' };
 
@@ -619,6 +621,11 @@ async function reissueInvoice(id, adminId) {
   let stornoId = null;
   if (original.status !== 'cancelled') {
     stornoId = await db.transaction(async (trx) => createStorno(id, adminId, trx));
+    try {
+      await require('./stripePayments').expireOpenAttemptsForInvoice(id, 'invoice_reissued');
+    } catch (err) {
+      logger.warn('Could not expire open Stripe attempts for reissued invoice', { invoiceId: id, err: err.message });
+    }
     try { await sendStorno(stornoId, adminId); } catch (err) {
       logger.warn('sendStorno during reissue failed — scheduler will retry', { stornoId, err: err.message });
     }
@@ -746,7 +753,12 @@ async function releaseForDelivery(id, adminId) {
   // so the release is refused first and the invoice stays awaiting delivery.
   await assertGbpRateEntered(invoice);
   const now = new Date();
-  const updates = { status: 'scheduled', scheduled_send_at: toStoredTimestamp(now), updated_at: now };
+  const updates = {
+    status: 'scheduled',
+    scheduled_send_at: toStoredTimestamp(now),
+    updated_at: now,
+    ...(invoice.last_send_error || invoice.last_send_failed_at ? { last_send_error: null, last_send_failed_at: null } : {}),
+  };
   // Until now the dates assume delivery on event day + 14. Payment runs from
   // the real delivery, unless an admin set the due date by hand. This has to
   // happen here: sendInvoice compares against scheduled_send_at, which from
@@ -812,6 +824,7 @@ async function cancelInvoice(id, adminId) {
     const cancelled = await db.transaction(async (trx) => {
       const changed = await auditedUpdate(trx, 'invoices', { id, status: invoice.status }, {
         status: 'cancelled', is_monthly_draft: false, updated_at: new Date(),
+        ...(invoice.last_send_error || invoice.last_send_failed_at ? { last_send_error: null, last_send_failed_at: null } : {}),
       }, { actor: adminId, source: 'invoice.cancel' });
       if (!changed) return changed;
       // Free any re-billed supplier invoices so the cost isn't stranded (#866 review).
@@ -829,6 +842,11 @@ async function cancelInvoice(id, adminId) {
     } catch (_) { /* non-fatal */ }
     // Still unsent until now: a booking run's review gate for it is answered.
     await require('../workflows').answerGatesForInvoice(id);
+    try {
+      await require('./stripePayments').expireOpenAttemptsForInvoice(id, 'invoice_cancelled');
+    } catch (err) {
+      logger.warn('Could not expire open Stripe attempts for cancelled draft', { invoiceId: id, err: err.message });
+    }
     return { cancelled: true, stornoId: null };
   }
 
@@ -837,6 +855,11 @@ async function cancelInvoice(id, adminId) {
   // cancellation; the scheduler picks up an unsent Storno on the
   // next tick.
   const stornoId = await db.transaction(async (trx) => createStorno(id, adminId, trx));
+  try {
+    await require('./stripePayments').expireOpenAttemptsForInvoice(id, 'invoice_cancelled');
+  } catch (err) {
+    logger.warn('Could not expire open Stripe attempts for cancelled invoice', { invoiceId: id, err: err.message });
+  }
   try { await sendStorno(stornoId, adminId); } catch (err) {
     logger.warn('sendStorno after cancelInvoice failed — scheduler will retry', { stornoId, err: err.message });
   }
@@ -886,15 +909,15 @@ async function triggerMonthlyBillNow(customerId, adminId) {
 
   const invoices = [];
   for (const draft of filled) {
-    // Arm the draft: clear the discriminator, pin issue_date to today,
-    // and set scheduled_send_at to now so the flush pass + sendInvoice
-    // path treats it like any other ready-to-send invoice. Logged as a
-    // distinct activity so the audit trail shows admin override vs the
-    // scheduler's automatic fire.
+    // Arm the draft: clear the discriminator, pin issue_date to today
+    // with the due date running from it, and set scheduled_send_at to now
+    // so the flush pass + sendInvoice path treats it like any other
+    // ready-to-send invoice. Logged as a distinct activity so the audit
+    // trail shows admin override vs the scheduler's automatic fire.
     const issueDate = new Date().toISOString().slice(0, 10);
     await auditedUpdate(db, 'invoices', { id: draft.id }, {
       is_monthly_draft: false,
-      issue_date: issueDate,
+      ...(await issuedDraftDates(draft, issueDate)),
       scheduled_send_at: toStoredTimestamp(new Date()),
       updated_at: new Date(),
     }, { actor: adminId, source: 'invoice.monthly.triggerNow' });

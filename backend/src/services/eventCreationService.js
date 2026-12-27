@@ -27,7 +27,7 @@ const { resolveEventFeedbackDefaults, applyFeedbackDefaults } = require('./feedb
 const { getStoragePath, getEventFieldRequirements, readBooleanSetting,
   getImageSecurityDefaults, resolveImageSecurityColumns, getCustomerNameFromPayload,
   getCustomerEmailFromPayload, getCustomerPhoneFromPayload, isPhoneFieldEnabled,
-  SLIDESHOW_TRANSITIONS, SLIDESHOW_COLORFILTERS, BANNER_MODES } = require('./eventSettings');
+  SLIDESHOW_TRANSITIONS, SLIDESHOW_COLORFILTERS, BANNER_MODES, newGalleryPhotoSort } = require('./eventSettings');
 const { validateCreationInput } = require('./eventCreationValidation');
 const { normaliseDownloadLimit } = require('./downloadQuota');
 const { guestNameModeOf } = require('./photoCredit');
@@ -120,6 +120,8 @@ async function createEvent(data, { actor, source = 'admin', frontendUrl } = {}) 
     show_credits_to_guests: showCreditsInput,
     // First-visit walkthrough (issue 2551). undefined = take the Event Defaults value.
     walkthrough_enabled: walkthroughInput,
+    // Share button in the gallery header. undefined = take the Event Defaults value.
+    allow_sharing: allowSharingInput,
     allow_downloads = true,
     disable_right_click = false,
     enable_devtools_protection: enableDevtoolsProtectionInput,
@@ -179,8 +181,8 @@ async function createEvent(data, { actor, source = 'admin', frontendUrl } = {}) 
     client_password = null,
     // Draft mode
     is_draft = source !== 'v1',
-    // Default photo sort
-    default_photo_sort = 'upload_date_desc',
+    // Default photo sort; Settings > Events presets it when omitted.
+    default_photo_sort,
     // Banner overrides (#440 / #932) — see the insert below.
     promo_mode = 'inherit',
     promo_markdown = null,
@@ -293,9 +295,18 @@ async function createEvent(data, { actor, source = 'admin', frontendUrl } = {}) 
   });
   const show_credits_to_guests = await bodyOrSettingBoolean(showCreditsInput, 'event_default_show_credits_to_guests', false);
 
+  // Photo order for new galleries from Settings > Events; an explicitly-sent
+  // body value still wins.
+  const photoSort = default_photo_sort
+    || newGalleryPhotoSort(await getAppSetting('event_default_photo_sort', null));
+
   // First-visit walkthrough (issue 2551): Settings > Events default when the
   // body omits it, off when that is unset too.
   const walkthrough_enabled = await bodyOrSettingBoolean(walkthroughInput, 'event_default_walkthrough_enabled', false);
+
+  // Share button in the gallery header: Settings > Events default when the
+  // body omits it, off when that is unset too.
+  const allow_sharing = await bodyOrSettingBoolean(allowSharingInput, 'event_default_allow_sharing', false);
 
   // Sub-toggle defaults from the global Settings > Events values (#1044).
   // One batched read; an explicitly-sent body value still wins.
@@ -503,6 +514,7 @@ async function createEvent(data, { actor, source = 'admin', frontendUrl } = {}) 
     guest_name_mode,
     show_credits_to_guests: formatBoolean(show_credits_to_guests),
     walkthrough_enabled: formatBoolean(walkthrough_enabled),
+    allow_sharing: formatBoolean(allow_sharing),
     allow_downloads: formatBoolean(allow_downloads !== undefined ? allow_downloads : true),
     disable_right_click: formatBoolean(disable_right_click !== undefined ? disable_right_click : false),
     enable_devtools_protection: formatBoolean(effectiveEnableDevtoolsProtection),
@@ -537,7 +549,7 @@ async function createEvent(data, { actor, source = 'admin', frontendUrl } = {}) 
     photo_cap: photo_cap || null,
     download_limit,
     is_draft: formatBoolean(parseBooleanInput(is_draft, true)),
-    default_photo_sort: default_photo_sort || 'upload_date_desc',
+    default_photo_sort: photoSort,
     // Client access (#172)
     client_access_enabled: formatBoolean(client_access_enabled),
     client_pin_entry_enabled: formatBoolean(parseBooleanInput(client_pin_entry_enabled, false)),

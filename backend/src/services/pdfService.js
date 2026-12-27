@@ -27,12 +27,13 @@
 
 const PDFDocument = require('pdfkit');
 const { SwissQRBill, Table } = require('swissqrbill/pdf');
-const { t, documentLocale } = require('./pdf-i18n');
+const { t, documentLocale, LABELS } = require('./pdf-i18n');
 const {
-  cityLine, cityLines, printsCountryLine, domesticCountryFor, isUnitedKingdom,
+  cityLine, cityLines, printsCountryLine, domesticCountryFor, isUnitedKingdom, isIreland,
 } = require('../utils/postalAddress');
 const { issuerIntlLocale } = require('../utils/issuerIntlLocale');
 const { parseCalendarDate } = require('../utils/dateNormalize');
+const { rawLegalDisclosureLines } = require('../utils/legalDisclosures');
 const { defaultDocumentDateFormat } = require('../utils/documentDateFormat');
 const { parsePromotionSnapshot } = require('../utils/lineItemTotals');
 const { parseInlineMarkdown } = require('../utils/placeholders');
@@ -585,7 +586,7 @@ function drawIssuerBlock(doc, issuer, x, y, width, locale, { grid = null } = {})
     // ISO country code via the locale-aware COUNTRY_NAMES map.
     // A US business writes "Denver, CO 80202" with no country; a UK
     // business puts its town and postcode on lines of their own.
-    if (isUnitedKingdom(issuer.countryCode)) return cityLines(issuer);
+    if (isUnitedKingdom(issuer.countryCode) || isIreland(issuer.countryCode)) return cityLines(issuer);
     const country = printsCountryLine(issuer.countryCode, issuer.countryCode)
       ? (issuer.countryName || countryName(issuer.countryCode, locale)) : '';
     return [[cityLine(issuer), country].filter(Boolean).join(' / ')];
@@ -1613,14 +1614,19 @@ function drawPaymentBlock(doc, ctx, x, y, width) {
   // suppressed to avoid duplicate "+CHF 25.00 late fee" text.
   const hasLateFeeRow = false;
   const hasTermsContent = paymentTerm?.description || hasNetDaysRow || hasSkontoRow || hasLateFeeRow;
-  // UK B2B invoices (issue 2439): the statutory late-payment notice, with the
-  // fixed sum for this debt when the invoice is in sterling (s.5A).
+  // UK / IE B2B invoices: statutory late-payment notice.
   const latePaymentNotice = !isQuote && ctx.latePayment
-    ? t(locale, 'late_payment_notice', {
-      compensation: ctx.latePayment.compensationPounds
-        ? `£${ctx.latePayment.compensationPounds}`
-        : t(locale, 'late_payment_compensation_scale'),
-    })
+    ? (ctx.latePayment.jurisdiction === 'IE'
+      ? t(locale, 'late_payment_notice_ie', {
+        compensation: ctx.latePayment.compensationEuros
+          ? `€${ctx.latePayment.compensationEuros}`
+          : t(locale, 'late_payment_compensation_scale_ie'),
+      })
+      : t(locale, 'late_payment_notice', {
+        compensation: ctx.latePayment.compensationPounds
+          ? `£${ctx.latePayment.compensationPounds}`
+          : t(locale, 'late_payment_compensation_scale'),
+      }))
     : null;
   const hasLeftContent = hasTermsContent || latePaymentNotice;
   if (!hasLeftContent && !showIbanHere) return y;
@@ -1768,33 +1774,8 @@ function wrapFooterLine(text, maxChars) {
 }
 
 function legalDisclosureLines(issuer, locale = 'en', theme = null) {
-  if (!issuer || !isUnitedKingdom(issuer.countryCode)) return [];
   const maxChars = footerLineChars(theme);
-  const clean = (v) => (typeof v === 'string' ? v.trim() : '');
-  const companyNumber = clean(issuer.companyNumber);
-  const form = issuer.legalForm || (companyNumber ? 'ltd' : null);
-  if (form === 'ltd' || form === 'llp') {
-    const registeredName = clean(issuer.registeredName);
-    const first = [
-      registeredName && registeredName !== clean(issuer.companyName) ? registeredName : null,
-      issuer.jurisdiction ? t(locale, 'disclosure_registered_in', { place: t(locale, `jurisdiction_${issuer.jurisdiction}`) }) : null,
-      companyNumber ? t(locale, 'disclosure_company_number', { number: companyNumber }) : null,
-    ].filter(Boolean);
-    // The registered office is required (SI 2015/17 reg 25). The field says
-    // "if different from the address above", so left blank it is the
-    // letterhead address.
-    const office = clean(issuer.registeredOffice).replace(/\s*\n\s*/g, ', ')
-      || [clean(issuer.addressLine1), clean(issuer.addressLine2), cityLine(issuer)].filter(Boolean).join(', ');
-    const lines = [];
-    if (first.length) lines.push(...wrapFooterLine(first.join(' · '), maxChars));
-    if (office) lines.push(...wrapFooterLine(t(locale, 'disclosure_registered_office', { address: office }), maxChars));
-    return lines;
-  }
-  const proprietor = clean(issuer.proprietorName);
-  if ((form === 'sole_trader' || form === 'partnership') && proprietor) {
-    return wrapFooterLine(t(locale, form === 'partnership' ? 'disclosure_partners' : 'disclosure_proprietor', { name: proprietor }), maxChars);
-  }
-  return [];
+  return rawLegalDisclosureLines(issuer, locale).flatMap((line) => wrapFooterLine(line, maxChars));
 }
 
 /** footerHeightFor for a document that already carries its theme. */
@@ -1840,7 +1821,7 @@ function measureClosingBlocks(ctx, PAGE, { isStorno }) {
   });
   scrap._theme = ctx.theme;
   scrap._page = PAGE;
-  scrap._fonts = registerThemeFonts(scrap, ctx.issuer, ctx.theme);
+  scrap._fonts = registerThemeFonts(scrap, ctx.issuer, ctx.theme, ctx);
   const body = bodyText(scrap);
   const top = PAGE.marginTop;
   // Each block is measured on its own as well as together: pinned, only the
@@ -2182,15 +2163,27 @@ async function appendEpcQr(doc, ctx) {
   }
 }
 
-/** Register the theme's faces; falls back to the issuer's family, then Helvetica. */
-function registerThemeFonts(doc, issuer = {}, theme = null) {
+/**
+ * Register the theme's faces; falls back to the issuer's family, then
+ * Helvetica. `content` is the data the document prints, and its `locale`
+ * brings in the labels it prints (Russian headings are Cyrillic): when any of
+ * it has characters that font cannot show (ą, ł, Cyrillic, …), the complete
+ * IBM Plex Sans is used instead (services/pdf/fonts.js).
+ */
+function registerThemeFonts(doc, issuer = {}, theme = null, content = null) {
   const fontFamily = (theme && theme.fontFamily) || issuer.pdfFontFamily || null;
   // An uploaded family arrives as `theme.fontFiles`, resolved by the theme
   // service before the render (services/pdf/uploadedFonts).
-  const fonts = pdfFonts.registerFonts(doc, { fontFamily, fontFiles: theme && theme.fontFiles });
-  // A configured font that can't be loaded falls back to Helvetica without a
-  // word; a render that collects findings (the template check) hears of it.
-  if (!fonts && fontFamily) {
+  // The language's script, read from its document titles (Russian ones are
+  // Cyrillic), so labels count even when every name is Latin.
+  const locale = content && typeof content === 'object' ? content.locale : null;
+  const dict = (locale && LABELS[locale]) || {};
+  const labels = [dict.quote_title, dict.invoice_title, dict.contract_title, dict.cert_title];
+  const options = { fontFamily, fontFiles: theme && theme.fontFiles };
+  const fonts = pdfFonts.registerFontsFor(doc, options, [issuer, content, labels]);
+  // A configured font that can't be loaded falls back without a word; a
+  // render that collects findings (the template check) hears of it.
+  if (fontFamily && !pdfFonts.resolveFontFiles(options)) {
     reportFinding(doc, { code: 'FONT_MISSING', severity: 'warning', key: fontFamily || 'custom' });
   }
   return fonts || { body: FONT_BODY, bold: FONT_BOLD, italic: FONT_ITALIC };
@@ -2324,7 +2317,7 @@ function createBaseDocument(options = {}) {
   // `options.theme` (#1445) picks the font family and colours; without it
   // the issuer's family (or Helvetica) and the built-in colours apply.
   doc._theme = options.theme || null;
-  doc._fonts = registerThemeFonts(doc, options.issuer || {}, options.theme || null);
+  doc._fonts = registerThemeFonts(doc, options.issuer || {}, options.theme || null, options);
 
   return { doc, page, fonts: doc._fonts };
 }
@@ -2395,7 +2388,7 @@ function renderDocument(type, context) {
         // page-number settings, and an italic face for line comments.
         doc._theme = ctx.theme;
         doc._page = PAGE;
-        doc._fonts = registerThemeFonts(doc, ctx.issuer, ctx.theme);
+        doc._fonts = registerThemeFonts(doc, ctx.issuer, ctx.theme, ctx);
         ctx.fonts = doc._fonts;
         const body = bodyText(doc);
 
@@ -2854,7 +2847,7 @@ function normaliseContext(type, ctx) {
  * line shows it.
  */
 function showsVatRatePerLine(ctx) {
-  return ctx.type === 'invoice' && isUnitedKingdom(ctx.issuer && ctx.issuer.countryCode) && !vatRowHidden(ctx);
+  return ctx.type === 'invoice' && (isUnitedKingdom(ctx.issuer && ctx.issuer.countryCode) || isIreland(ctx.issuer && ctx.issuer.countryCode)) && !vatRowHidden(ctx);
 }
 
 /**
@@ -2954,7 +2947,7 @@ function renderContractInProcess(context) {
         doc._theme = theme;
         doc._page = PAGE;
         doc._findings = findings;
-        doc._fonts = registerThemeFonts(doc, ctx.issuer || {}, theme);
+        doc._fonts = registerThemeFonts(doc, ctx.issuer || {}, theme, ctx);
         const currentPage = () => doc.bufferedPageRange().count;
         const body = bodyText(doc);
 

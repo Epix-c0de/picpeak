@@ -153,6 +153,8 @@ function transformInvoice(i) {
     installmentTrigger: i.installment_trigger,
     status: i.status,
     scheduledSendAt: toIso(i.scheduled_send_at) || null,
+    lastSendError: i.last_send_error || null,
+    lastSendFailedAt: toIso(i.last_send_failed_at) || null,
     sentAt: i.sent_at,
     netAmountMinor: i.net_amount_minor,
     vatRate: i.vat_rate == null ? null : Number(i.vat_rate),
@@ -429,6 +431,16 @@ router.get(
   }),
 );
 
+// Tag each line that re-bills an incoming invoice with that document, so the
+// detail page can link from the line to the supplier proof. Behind the
+// incoming-invoices flag, like the Send dialog's proof list; bills.view.
+async function lineItemsWithSources(invoiceId, lineItems) {
+  const out = lineItems.map(lineItemToApi);
+  if (!(await isFeatureEnabled('incomingInvoices'))) return out;
+  const sources = await expenseService.invoiceLineSources(invoiceId);
+  return out.map((li) => ({ ...li, sourceIncomingInvoice: sources.get(Number(li.id)) || null }));
+}
+
 router.get(
   '/:id',
   requirePermission('bills.view'),
@@ -446,12 +458,15 @@ router.get(
     const skontoPercent = await invoiceService.resolveSkontoPercentForInvoice(data.invoice);
     const invoiceOut = transformInvoice(data.invoice);
     invoiceOut.skontoPercent = skontoPercent || null;
+    const { stripePayments, stripeAlerts } = await require('../services/invoice/stripePayments').listAttemptsForInvoice(id);
     return successResponse(res, {
       invoice: invoiceOut,
-      lineItems: data.lineItems.map(lineItemToApi),
+      lineItems: await lineItemsWithSources(id, data.lineItems),
       payments: data.payments.map(transformPaymentLog),
       // A booking deposit booked here that was refunded or disputed since.
       depositAlerts: await require('../services/bookingDeposits').depositAlertsForInvoice(data.payments),
+      stripePayments,
+      stripeAlerts,
     });
   })
 );
@@ -722,7 +737,13 @@ router.post(
 router.put(
   '/:id',
   requirePermission('bills.manage'),
-  [param('id').isInt({ min: 1 }), ...INVOICE_BODY_VALIDATORS],
+  [
+    param('id').isInt({ min: 1 }),
+    ...INVOICE_BODY_VALIDATORS,
+    // The line ids the editor loaded (see the stale check below).
+    body('loadedLineIds').optional().isArray({ max: 2000 }),
+    body('loadedLineIds.*').isInt({ min: 1 }),
+  ],
   handleAsync(async (req, res) => {
     validateRequest(req);
     const id = parseInt(req.params.id, 10);
@@ -865,6 +886,13 @@ router.put(
       // A new send date releases an invoice held after its date passed.
       if (updates.scheduled_send_at && existing.send_held_at) updates.send_held_at = null;
     }
+    // Editing an unissued invoice clears any prior scheduled-send failure
+    // marker so stale error banners disappear and the invoice re-enters the
+    // front of the scheduler queue.
+    if (existing.last_send_error || existing.last_send_failed_at) {
+      updates.last_send_error = null;
+      updates.last_send_failed_at = null;
+    }
     // Payment-term selection: re-snapshot the template when the admin
     // changes it. Mirrors createInvoice — once the column is set the
     // PDF renderer prefers it over the source-quote fallback.
@@ -986,10 +1014,48 @@ router.put(
       const { validateLineItemHierarchy, insertLineItemsHierarchical } = quoteService._internal;
       await db.transaction(async (trx) => {
         if (!(await accountingHistory.auditedUpdate(trx, 'invoices', unchanged, updates, history))) throw lockedError();
+        const previousLineIds = new Set((await trx('invoice_line_items').where({ invoice_id: id }).select('id')).map((r) => Number(r.id)));
+        // An editor that missed a save in between (a second tab, a double
+        // click) sends line ids the invoice no longer has. With re-billed
+        // costs on the lines it cannot say which line is which, so refuse
+        // rather than lose or release a cost that is still on the invoice.
+        const stale = payload.lineItems.some((li) => li.configuration_source_line_id != null
+          && !previousLineIds.has(Number(li.configuration_source_line_id)));
+        // A line added while the editor was open (a re-bill appended to a
+        // monthly draft) is in neither list the editor sent, so the save
+        // would delete it and release its cost without anyone seeing it.
+        // The editor sends the line ids it loaded; refuse when a re-billed
+        // line exists that it never saw. A caller that omits the list keeps
+        // the older behaviour: the removed line's cost goes back to pending.
+        const loadedLineIds = Array.isArray(req.body.loadedLineIds)
+          ? new Set(req.body.loadedLineIds.map(Number))
+          : null;
+        const unseenLineIds = loadedLineIds
+          ? [...previousLineIds].filter((lineId) => !loadedLineIds.has(lineId))
+          : [];
+        if ((stale && await expenseService.hasBilledLines(trx, id, previousLineIds))
+          || (unseenLineIds.length > 0 && await expenseService.hasBilledLines(trx, id, unseenLineIds))) {
+          throw new AppError('This invoice was changed in another window. Reload it, then save again.', 409, 'INVOICE_LINES_CHANGED');
+        }
         await accountingHistory.auditedDelete(trx, 'invoice_line_items', { invoice_id: id }, history);
         if (items.length > 0) {
           validateLineItemHierarchy(items);
           await insertLineItemsHierarchical(trx, 'invoice_line_items', 'invoice_id', id, items, history);
+        }
+        // The lines got new ids: keep each re-billed incoming invoice (and
+        // expense) on the line it is billed on, and release the ones whose
+        // line was removed. The editor sends each kept line's old id;
+        // positions are unique per invoice.
+        if (!stale) {
+          const newIdAt = new Map((await trx('invoice_line_items').where({ invoice_id: id }).select('id', 'position'))
+            .map((r) => [Number(r.position), Number(r.id)]));
+          const idMap = new Map();
+          payload.lineItems.forEach((li, idx) => {
+            if (li.configuration_source_line_id == null) return; // a new line
+            const newId = newIdAt.get(items[idx].position);
+            if (newId != null) idMap.set(Number(li.configuration_source_line_id), newId);
+          });
+          await expenseService.followReplacedLines(trx, id, previousLineIds, idMap, history);
         }
       });
     } else if (!(await accountingHistory.auditedUpdate(db, 'invoices', unchanged, updates, history))) {
@@ -999,7 +1065,7 @@ router.put(
     const data = await invoiceService.getInvoiceById(id);
     return successResponse(res, {
       invoice: transformInvoice(data.invoice),
-      lineItems: data.lineItems.map(lineItemToApi),
+      lineItems: await lineItemsWithSources(id, data.lineItems),
     }, 200, 'Invoice updated');
   })
 );
@@ -1224,6 +1290,36 @@ router.get(
     const data = await invoiceService.getInvoiceById(parseInt(req.params.id, 10));
     if (!data) return res.status(404).json({ error: 'Invoice not found' });
     return successResponse(res, { payments: data.payments.map(transformPaymentLog) });
+  })
+);
+
+router.post(
+  '/:id/stripe-payments/:attemptId/reconcile',
+  requirePermission('bills.manage'),
+  [param('id').isInt({ min: 1 }), param('attemptId').isInt({ min: 1 })],
+  handleAsync(async (req, res) => {
+    validateRequest(req);
+    const result = await require('../services/invoice/stripePayments').reconcileAttemptByAdmin(
+      parseInt(req.params.id, 10),
+      parseInt(req.params.attemptId, 10),
+      req.admin.id,
+    );
+    return successResponse(res, result);
+  })
+);
+
+router.post(
+  '/:id/stripe-payments/:attemptId/acknowledge',
+  requirePermission('bills.manage'),
+  [param('id').isInt({ min: 1 }), param('attemptId').isInt({ min: 1 })],
+  handleAsync(async (req, res) => {
+    validateRequest(req);
+    const result = await require('../services/invoice/stripePayments').acknowledgeAttention(
+      parseInt(req.params.id, 10),
+      parseInt(req.params.attemptId, 10),
+      req.admin.id,
+    );
+    return successResponse(res, result);
   })
 );
 

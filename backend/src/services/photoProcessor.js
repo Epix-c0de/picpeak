@@ -15,9 +15,11 @@ const { resolveCredit, creditOpenForExif, settleGuestCredit } = require('./photo
 const imageAdmission = require('./imageWorkAdmission');
 const { isResourceError, describe: describeImageError } = require('./imageResourcePolicy');
 const { sha256File } = require('./photoDuplicates');
+const { buildPhotoRow, insertPhotoRow } = require('./photoRow');
 const mediaAttempts = require('./mediaAttemptService');
 const { refusal: mediaRefusal, isInterruption } = require('./mediaProcessPolicy');
 const { detectedFocalColumns, focalPointOf } = require('../utils/focalPoint');
+const writeUploadExtras = (...args) => require('./uploadPlacement').writeUploadExtras(...args);
 
 function normalizeFiles(files) {
   return Array.isArray(files) ? files.filter(Boolean) : [];
@@ -26,7 +28,9 @@ function normalizeFiles(files) {
 // `placement` (issue 1786): photo columns resolved by uploadPlacement —
 // category_id, folder_id, first_look, pending_folder_request_id. Before it
 // existed this path dropped the category of a chunked upload entirely.
-async function processUploadedPhotos(files, eventId, uploadedBy = 'admin', categoryId = null, placement = {}, uploadReservation = null) {
+async function processUploadedPhotos(files, eventId, uploadedBy = 'admin', categoryId = null, placement = {}, uploadReservation = null, { extraCategoryIds = [] } = {}) {
+  // extraCategoryIds: the extra categories each photo carries on top of
+  // placement.category_id (issue 2742), written with the row.
   const uploadedPhotos = [];
   const fileList = normalizeFiles(files);
 
@@ -242,36 +246,37 @@ async function processUploadedPhotos(files, eventId, uploadedBy = 'admin', categ
       const relativeThumbPath = thumbnailPath;
 
       // Add to database with uploaded_by field and media metadata
-      let insertResult;
-      const clientName = db.client?.config?.client;
-      const supportsReturning = ['pg', 'postgres', 'postgresql'].includes(clientName);
+      let photoId;
 
-      const photoData = {
-        event_id: eventId,
+      const photoData = buildPhotoRow({
+        eventId,
         filename: newFilename,
-        original_filename: file.originalname,
-        path: relativePath,
-        thumbnail_path: relativeThumbPath,
-        thumb_hash: thumbMeta.thumbHash || null,
-        // Detected while the thumbnail was cut (issue 2377).
-        ...detectedFocalColumns(thumbMeta),
+        originalFilename: file.originalname,
+        sourceFilename: null,
+        relativePath,
         type: photoType,
-        size_bytes: actualSize,
-        content_sha256: contentSha256,
-        captured_at: capturedAt ? capturedAt.toISOString() : null,
-        ...captureWallColumn(capture),
-        uploaded_by: uploadedBy,
-        source_origin: 'managed',
-        media_type: mediaType,
-        mime_type: file.mimetype,
-        // Browser-playable copy (issue 1430) or metadata-free remux (issue
-        // 2102): queued only while one of the two settings is on.
-        ...(isVideo && webCopyEnabled ? { web_status: 'pending' } : {}),
-        ...(processingError ? { processing_error: processingError } : {}),
-        ...placement,
-        ...credit,
-        ...exif
-      };
+        sizeBytes: actualSize,
+        contentSha256,
+        capturedAt: capturedAt ? capturedAt.toISOString() : null,
+        mediaType,
+        mimeType: file.mimetype,
+        extra: {
+          thumbnail_path: relativeThumbPath,
+          thumb_hash: thumbMeta.thumbHash || null,
+          // Detected while the thumbnail was cut (issue 2377).
+          ...detectedFocalColumns(thumbMeta),
+          ...captureWallColumn(capture),
+          uploaded_by: uploadedBy,
+          source_origin: 'managed',
+          // Browser-playable copy (issue 1430) or metadata-free remux (issue
+          // 2102): queued only while one of the two settings is on.
+          ...(isVideo && webCopyEnabled ? { web_status: 'pending' } : {}),
+          ...(processingError ? { processing_error: processingError } : {}),
+          ...placement,
+          ...credit,
+          ...exif,
+        },
+      });
 
       // Add video-specific metadata if applicable
       if (isVideo && videoMetadata) {
@@ -293,28 +298,26 @@ async function processUploadedPhotos(files, eventId, uploadedBy = 'admin', categ
       }
 
       if (uploadReservation) {
-        const id = await uploadQuota.commitObject(promotion, 'photo', async ledgerTrx => {
+        photoId = await uploadQuota.commitObject(promotion, 'photo', async ledgerTrx => {
           const inserted = await insertPhotoWithinCap(photoData, photoCapOf(event), ledgerTrx);
           if (!inserted) throw new Error('Photo cap reached');
-          return inserted[0]?.id || inserted[0];
+          const newId = inserted[0]?.id || inserted[0];
+          await writeUploadExtras(ledgerTrx, { id: newId, event_id: eventId }, extraCategoryIds);
+          return newId;
         });
-        insertResult = [id];
-      } else if (supportsReturning) {
-        insertResult = await db('photos')
-          .insert(photoData)
-          .returning('id');
+        if (photoId === undefined || photoId === null) {
+          throw new Error('Failed to determine inserted photo ID');
+        }
+      } else if (extraCategoryIds.length) {
+        // One transaction for the row and its extra categories, opened only
+        // now: no media work runs inside it.
+        photoId = await db.transaction(async (trx) => {
+          const newId = await insertPhotoRow(trx, photoData);
+          await writeUploadExtras(trx, { id: newId, event_id: eventId }, extraCategoryIds);
+          return newId;
+        });
       } else {
-        insertResult = await db('photos').insert(photoData);
-      }
-
-      const insertedId = Array.isArray(insertResult)
-        ? (insertResult[0]?.id ?? insertResult[0])
-        : insertResult;
-
-      const photoId = typeof insertedId === 'object' ? insertedId.id : insertedId;
-
-      if (photoId === undefined || photoId === null) {
-        throw new Error('Failed to determine inserted photo ID');
+        photoId = await insertPhotoRow(db, photoData);
       }
 
       rowCommitted = true;
@@ -551,29 +554,32 @@ async function queueFilesForProcessing(files, options = {}) {
 
       // The count above is only a fast path; this insert is the binding
       // check, so parallel uploads cannot overshoot the cap together.
-      const photoRow = {
-        event_id: parseInt(eventId, 10),
+      const photoRow = buildPhotoRow({
+        eventId: parseInt(eventId, 10),
         filename: newFilename,
-        original_filename: file.originalname,
-        path: relativePath,
-        thumbnail_path: null,
+        originalFilename: file.originalname,
+        sourceFilename: null,
+        relativePath,
         type: photoType,
-        category_id: categoryId,
-        folder_id: folderId,
-        size_bytes: tempStats.size,
-        content_sha256: contentSha256,
-        captured_at: capturedAt,
-        media_type: isVideo ? 'video' : 'image',
-        mime_type: file.mimetype,
-        processing_status: 'pending',
-        upload_id: uploadId,
-        // Written explicitly: the column defaults to 'admin', so a queued
-        // guest upload used to be recorded as the photographer's (#1561).
-        uploaded_by: uploadedBy,
-        ...credit,
-        // Stored like a team upload under review (uploadReviewService).
-        ...(heldForReview ? { visibility: 'hidden', moderation_status: 'pending' } : {}),
-      };
+        sizeBytes: tempStats.size,
+        contentSha256,
+        capturedAt,
+        mediaType: isVideo ? 'video' : 'image',
+        mimeType: file.mimetype,
+        extra: {
+          thumbnail_path: null,
+          category_id: categoryId,
+          folder_id: folderId,
+          processing_status: 'pending',
+          upload_id: uploadId,
+          // Written explicitly: the column defaults to 'admin', so a queued
+          // guest upload used to be recorded as the photographer's (#1561).
+          uploaded_by: uploadedBy,
+          ...credit,
+          // Stored like a team upload under review (uploadReviewService).
+          ...(heldForReview ? { visibility: 'hidden', moderation_status: 'pending' } : {}),
+        },
+      });
       const writePhoto = async conn => {
         const inserted = await insertPhotoWithinCap(photoRow, photoCap, conn);
         if (!inserted) { capReached = true; throw capRefusal(); }

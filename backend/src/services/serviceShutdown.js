@@ -6,6 +6,7 @@ const applicationWork = require('./activeApplicationWork');
 // rolled back restarts those in the same process (resumeServices).
 const resources = [
   ['./printSales/worker', 'stop', 'start'],
+  ['./albumDrafts/worker', 'stop', 'start'],
   ['../middleware/sessionTimeout', 'dispose', 'startSessionCleanup'], ['./chunkedUploadService', 'stop', 'start'],
   ['../utils/cleanupTempUploads', 'stopTempUploadCleanup', 'startTempUploadCleanup'],
   ['./downloadZipService', 'stop'],
@@ -21,6 +22,7 @@ const resources = [
   ['./feedbackRateLimitCleanupService', 'stopFeedbackRateLimitCleanup', 'startFeedbackRateLimitCleanup'],
   ['./invoiceSchedulerService', 'stopInvoiceScheduler', 'startInvoiceScheduler'], ['./emailProcessor', 'stopEmailQueueProcessor', 'startEmailQueueProcessor'],
   ['./photoCheckoutReconciler', 'stop', 'start'],
+  ['./invoicePaymentReconciler', 'stop', 'start'],
   ['./whatsappProcessor', 'stopWhatsAppQueueProcessor', 'startWhatsAppQueueProcessor'], ['./emailIntakeService', 'stopIncomingMailPoller', 'startIncomingMailPoller'],
   ['./webhookDeliveryWorker', 'stopWebhookDeliveryWorker', 'startWebhookDeliveryWorker'], ['./s3AutoImporter', 'stopS3AutoImporter', 'startS3AutoImporter'],
   ['./backupService', 'stopBackupService', 'startBackupService'], ['./databaseBackup', 'stopScheduledBackups', 'startScheduledBackups'],

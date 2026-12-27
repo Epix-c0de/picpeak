@@ -1,5 +1,6 @@
 import { PrintSalesProvider, PrintShopEntry } from '../../features/print-sales/GalleryPrintShop';
 import { GalleryProductPanel } from '../../features/album-products/GalleryProductPanel';
+import { GalleryAlbumDraftPanel } from '../../features/album-drafts/GalleryAlbumDraftPanel';
 import { isGalleryTemporarilyDisabled } from '../../utils/galleryAvailability';
 import { GalleryUnavailableNotice } from './GalleryUnavailableNotice';
 import { useGalleryFiltering, resolveMediaType } from './hooks/useGalleryFiltering';
@@ -11,6 +12,7 @@ import { useFeedbackChange } from './hooks/useFeedbackChange';
 import { UploadProcessingNotice } from './UploadProcessingNotice';
 import { NewPhotosPill } from './NewPhotosPill';
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { inCategory, photoCategoryIds } from './photoCategories';
 import { differenceInDays } from 'date-fns';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -44,9 +46,12 @@ import {
   photosInView,
   SELECTED_DOWNLOAD_LIMIT,
   folderKey,
+  findSetByKey,
   readFolderParam,
+  readSetParam,
   readViewParam,
   writeFolderParam,
+  writeSetParam,
   writeViewParam,
   type GalleryViewMode,
 } from './folders';
@@ -71,6 +76,7 @@ import { LanguageSelector } from '../common/LanguageSelector';
 import { GallerySidebar } from './GallerySidebar';
 import { GalleryClientAccessDialog } from './GalleryClientAccessDialog';
 import { GalleryToolbar } from './GalleryToolbar';
+import type { GallerySortBy } from './GallerySortMenu';
 import { GalleryFilterPanel } from './GalleryFilterPanel';
 import { GalleryCategoryChips } from './GalleryCategoryChips';
 import { GridDensityControl } from './GridDensityControl';
@@ -109,7 +115,7 @@ import { buildPhotoSalesConfig } from '../../features/photo-sales/photoSales';
 import { PhotoSalesProvider } from '../../features/photo-sales/PhotoSalesContext';
 import { PhotoSalesCartButton } from '../../features/photo-sales/PhotoSalesCartButton';
 import { PhotoSalesPromoBanner } from '../../features/photo-sales/PhotoSalesPromoBanner';
-import type { Photo } from '../../types';
+import type { Photo, PhotoCategory } from '../../types';
 import { resolveEventTheme } from '../../utils/resolveEventTheme';
 import { useGalleryFeedbackSettings } from '../../hooks/useGalleryFeedbackSettings';
 import { useBlockContextMenu } from './hooks/useBlockContextMenu';
@@ -164,7 +170,7 @@ interface GalleryViewProps {
 }
 
 // Convert default_photo_sort DB value to internal sortBy state
-const parseDefaultPhotoSort = (defaultSort?: string): { sortBy: 'date' | 'name' | 'size' | 'rating' | 'capture_date'; sortDesc: boolean } => {
+const parseDefaultPhotoSort = (defaultSort?: string): { sortBy: GallerySortBy; sortDesc: boolean } => {
   switch (defaultSort) {
     case 'upload_date_asc':
       return { sortBy: 'date', sortDesc: false };
@@ -176,6 +182,8 @@ const parseDefaultPhotoSort = (defaultSort?: string): { sortBy: 'date' | 'name' 
       return { sortBy: 'name', sortDesc: false };
     case 'filename_desc':
       return { sortBy: 'name', sortDesc: true };
+    case 'custom_asc':
+      return { sortBy: 'custom', sortDesc: false };
     case 'upload_date_desc':
     default:
       return { sortBy: 'date', sortDesc: true };
@@ -201,7 +209,23 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
   const accessScope = isClient ? 'client' : viaCustomer ? 'customer' : fullView ? 'full' : 'guest';
   const { setTheme, theme } = useTheme();
   const queryClient = useQueryClient();
-  const [selectedCategoryId, setSelectedCategoryId] = useState<number | string | null>(null);
+  // The picked category filters. One at a time, unless the gallery offers
+  // several categories per photo (issue 2742, event.multi_category): then a
+  // chip toggles and a photo has to be in every picked one. The first picked
+  // is `selectedCategoryId` for what only follows one (the hero image, the
+  // layouts' own category tabs).
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<Array<number | string>>([]);
+  const selectedCategoryId = selectedCategoryIds[0] ?? null;
+  const setSelectedCategoryId = useCallback((categoryId: number | string | null) => {
+    setSelectedCategoryIds(categoryId === null || categoryId === undefined ? [] : [categoryId]);
+  }, []);
+  // A `?set=` category link still to be checked against the loaded gallery:
+  // the link on arrival, or a Back/Forward step. The pick itself is written
+  // back to `?set=` (pickCategory), so the address is a link to it.
+  const [pendingSetKeys, setPendingSetKeys] = useState<string[] | null>(() => {
+    const keys = readSetParam();
+    return keys.length > 0 ? keys : null;
+  });
   // Open folder (#1160), mirrored to `?folder=<slug>` so it is linkable and the
   // browser back button walks out of it. Seeded from the URL on first render.
   const [openFolderSlug, setOpenFolderSlug] = useState<string | null>(() => readFolderParam());
@@ -230,7 +254,7 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
   // address bar when its dialog is closed.
   const [resumeJobToken, setResumeJobToken] = useState<string | null>(() => readDownloadJobParam());
   const [searchTerm, setSearchTerm] = useState('');
-  const [sortBy, setSortBy] = useState<'date' | 'name' | 'size' | 'rating' | 'capture_date'>('date');
+  const [sortBy, setSortBy] = useState<GallerySortBy>('date');
   const [sortDesc, setSortDesc] = useState(true);
   const [defaultSortApplied, setDefaultSortApplied] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -497,6 +521,34 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
   const activeSelfiePhotoIds = selfieSearchEnabled ? selfiePhotoIds : null;
   // Automatic scene tags (issue 1733), from the same payload.
   const tagsEnabled = data?.event?.tags_enabled === true;
+  // Several categories per photo (issue 2742): a chip toggles instead of
+  // replacing the pick.
+  const multiCategory = data?.event?.multi_category === true;
+  // The pick is mirrored to `?set=` (one per picked category, in pick order),
+  // so the address is a link to it; All photos drops the param.
+  const pickCategory = useCallback((categoryId: number | string | null) => {
+    let next: Array<number | string>;
+    if (categoryId === null) {
+      next = [];
+    } else if (!multiCategory) {
+      next = [categoryId];
+    } else {
+      next = selectedCategoryIds.some((id) => String(id) === String(categoryId))
+        ? selectedCategoryIds.filter((id) => String(id) !== String(categoryId))
+        : [...selectedCategoryIds, categoryId];
+    }
+    setSelectedCategoryIds(next);
+    const categories = data?.categories || [];
+    writeSetParam(next.flatMap((id) => {
+      const category = categories.find((c) => String(c.id) === String(id));
+      return category ? [folderKey(category)] : [];
+    }));
+  }, [multiCategory, selectedCategoryIds, data?.categories]);
+  const pickedCategoryIds = multiCategory ? selectedCategoryIds : undefined;
+  // What the grid clears its photo selection on: the whole pick, so adding a
+  // second category also clears photos the narrower grid no longer shows
+  // (codex review).
+  const categorySelectionKey = pickedCategoryIds ? pickedCategoryIds.join(',') || null : selectedCategoryId;
   const { data: peopleData, isFetched: peopleFetched, dataUpdatedAt: peopleUpdatedAt } = useQuery({
     queryKey: ['gallery-people', slug, accessScope],
     queryFn: () => galleryService.getPeople(slug),
@@ -802,6 +854,7 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
     // Footer overhaul (#441 + #440). All five socials are optional;
     // empty strings → that icon is hidden. promo_markdown is the
     // global default; per-event override happens in GalleryLayout.
+    website_url: settingsData.branding_website_url || '',
     facebook_url: settingsData.branding_facebook_url || '',
     instagram_url: settingsData.branding_instagram_url || '',
     whatsapp_url: settingsData.branding_whatsapp_url || '',
@@ -962,7 +1015,7 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
     // in the new scope, and with it the only way to clear the filter.
     setSelectedCreditKey(null);
     setSelectedTagKeys([]);
-  }, [setSelectedPhotos]);
+  }, [setSelectedPhotos, setSelectedCategoryId]);
 
   const openFolderBySlug = useCallback((key: string | null) => {
     setOpenFolderSlug(key);
@@ -1004,10 +1057,47 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
       } else {
         setPendingPhotoLink(photoParam);
       }
+      // Back/Forward between category tabs. A scope change above has already
+      // cleared the pick; the entry's own `?set=` (none: All photos) is picked
+      // again once it is checked against the new scope.
+      setPendingSetKeys(readSetParam());
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, [resetScopeState, openFolderSlug, galleryView]);
+
+  // Resolve a `?set=` against the categories and the photos in scope. A key
+  // that names nothing, or a category with no photos here (its chip is
+  // hidden, so nothing would be left to clear it), is skipped; a gallery
+  // with one category per photo keeps the first that resolves. The address
+  // is then rewritten (no history entry) to what was picked, under each
+  // category's current key. Waits for the reveal (#838): until then the list
+  // is empty and every category would look empty.
+  useEffect(() => {
+    if (pendingSetKeys === null || !data?.categories || hiddenUntilReveal) return;
+    setPendingSetKeys(null);
+    const picked: PhotoCategory[] = [];
+    pendingSetKeys.forEach((key) => {
+      const category = findSetByKey(data.categories, key);
+      if (!category || picked.includes(category)) return;
+      if (scopedPhotos.some((photo) => inCategory(photo, category.id))) picked.push(category);
+    });
+    const kept = multiCategory ? picked : picked.slice(0, 1);
+    setSelectedCategoryIds(kept.map((category) => category.id));
+    writeSetParam(kept.map(folderKey), { replace: true });
+  }, [pendingSetKeys, data?.categories, hiddenUntilReveal, scopedPhotos, multiCategory]);
+
+  // Premium and Story draw their own navigation from the photos they are
+  // given and show no category chips, so a pick there (from a `?set=` link
+  // copied under another layout) would narrow the gallery with nothing left
+  // to clear it. Those layouts ignore the pick and drop it from the address.
+  // Keyed on the layout too: the event's theme is applied after the photos load.
+  const layoutIgnoresCategoryPick = theme.galleryLayout === 'gallery-premium' || theme.galleryLayout === 'gallery-story';
+  useEffect(() => {
+    if (!layoutIgnoresCategoryPick || selectedCategoryIds.length === 0) return;
+    setSelectedCategoryIds([]);
+    writeSetParam([], { replace: true });
+  }, [layoutIgnoresCategoryPick, selectedCategoryIds]);
 
   // Premium and Story have no `favorite` control: their hearts write `like`
   // feedback and seed from `is_liked`, so there a like is the favourite.
@@ -1017,9 +1107,16 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
   // The nav heart of every full-page layout drives the "Liked" filter, which
   // keeps the viewer's own likes rather than every photo anyone liked.
   const likedIsOwn = isFullPage(theme.galleryLayout);
+  // "Photographer's order" is offered only where the photographer arranged
+  // the gallery (or made it the default).
+  const hasCustomOrder = useMemo(
+    () => data?.event?.default_photo_sort === 'custom_asc'
+      || (data?.photos || []).some((p) => p.sort_order != null),
+    [data?.event?.default_photo_sort, data?.photos],
+  );
   const filteredPhotos = useGalleryFiltering({
     sourcePhotos: data?.photos, categories: data?.categories, folderId: openFolderId, viewAll,
-    selectedCategoryId, searchTerm, sortBy, sortDesc, watermarkEnabled, slug,
+    selectedCategoryId, selectedCategoryIds: pickedCategoryIds, searchTerm, sortBy, sortDesc, watermarkEnabled, slug,
     activeFilters, activeColorFilters, mediaFilter, isGuestIdentityMode, myFeedbackPhotoIds,
     selectedPersonIds, peopleMatchAny,
     selfiePhotoIds: activeSelfiePhotoIds,
@@ -1064,7 +1161,9 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
   // from the URL without a word. Waits for the reveal (#838): the list is
   // empty until then and the link would be lost for nothing.
   useEffect(() => {
-    if (pendingPhotoLink === null || !data?.photos || hiddenUntilReveal) return;
+    // After a `?set=` in the same link, so a photo outside that category
+    // clears it like any other filter instead of opening behind it.
+    if (pendingPhotoLink === null || !data?.photos || hiddenUntilReveal || pendingSetKeys !== null) return;
     setPendingPhotoLink(null);
     const resolved = resolvePhotoLink(data.photos, data.categories, pendingPhotoLink);
     if (!resolved) {
@@ -1082,6 +1181,7 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
     }
     if (!filteredPhotos.some((photo) => photo.id === resolved.photo.id)) {
       setSelectedCategoryId(null);
+      writeSetParam([], { replace: true });
       setSearchTerm('');
       setActiveFilters([]);
       setActiveColorFilters([]);
@@ -1094,7 +1194,7 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
       setSelfiePhotoIds(null);
     }
     setLinkedPhotoId(resolved.photo.id);
-  }, [pendingPhotoLink, data?.photos, data?.categories, hiddenUntilReveal, viewAll, openFolderId, filteredPhotos, setSelectedPhotos]);
+  }, [pendingPhotoLink, pendingSetKeys, data?.photos, data?.categories, hiddenUntilReveal, viewAll, openFolderId, filteredPhotos, setSelectedPhotos, setSelectedCategoryId]);
 
   // The lightbox's own moves, mirrored to the URL (photoLink.ts): one pushed
   // entry per opening, rewritten while stepping, left on close.
@@ -1109,25 +1209,8 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
     }
   }, []);
 
-  // Counts shown in the filter chips ("Liked (N)", etc.). In guest
-  // mode these need to mirror the per-guest filter behaviour above —
-  // otherwise the chip says "Liked (5)" globally but clicking it
-  // surfaces 3 (the guest's own subset), which is the same confusing
-  // mismatch #538 reported for the filter itself. Fall back to the
-  // global aggregate in simple mode where no per-person identity
-  // exists.
-  const likeCount = useMemo(() => {
-    // Scoped (#1160): a chip counting another folder's likes advertises matches
-    // that clicking it — which filters scopedPhotos — can never produce.
-    if (isGuestIdentityMode) {
-      return scopedPhotos.filter(p => myFeedbackPhotoIds.liked.has(p.id)).length;
-    }
-    return scopedPhotos.filter(p => (p.like_count ?? 0) > 0).length;
-  }, [scopedPhotos, isGuestIdentityMode, myFeedbackPhotoIds]);
-
   // The viewer's own likes across the whole gallery (is_liked is per viewer in
-  // every identity mode), for "Remove my likes" (issue 2561). Not the chip's
-  // likeCount: in simple mode that counts every guest's likes in the scope.
+  // every identity mode), for "Remove my likes" (issue 2561).
   const ownLikeCount = useMemo(
     () => (data?.photos || []).filter((p) => p.is_liked).length,
     [data?.photos],
@@ -1156,20 +1239,6 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
       onConfirm={clearOwnLikes}
     />
   );
-
-  const favoriteCount = useMemo(() => {
-    if (savedIsOwn) {
-      return scopedPhotos.filter(p => myFeedbackPhotoIds.favorited.has(p.id)).length;
-    }
-    return scopedPhotos.filter(p => (p.favorite_count ?? 0) > 0).length;
-  }, [scopedPhotos, savedIsOwn, myFeedbackPhotoIds]);
-
-  const ratedCount = useMemo(() => {
-    if (isGuestIdentityMode) {
-      return scopedPhotos.filter(p => myFeedbackPhotoIds.rated.has(p.id)).length;
-    }
-    return scopedPhotos.filter(p => (p.total_ratings || 0) > 0 || (p.average_rating || 0) > 0).length;
-  }, [scopedPhotos, isGuestIdentityMode, myFeedbackPhotoIds]);
 
   // Per-colour chip counts (#1044) — the viewer's own labels, matching what
   // the filter actually selects.
@@ -1595,8 +1664,9 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
         return true;
       })
       .forEach(photo => {
-      if (photo.category_id) {
-        counts[photo.category_id] = (counts[photo.category_id] || 0) + 1;
+      // Every category the photo is in (issue 2742).
+      for (const categoryId of photoCategoryIds(photo)) {
+        counts[categoryId] = (counts[categoryId] || 0) + 1;
       }
     });
     return counts;
@@ -1807,7 +1877,7 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
   // layouts' toolbar below, Premium and Story through their `beforeGrid` row.
   // A feature added here reaches all of them; each layout only styles it.
   const toolboxSearch = { value: searchTerm, onChange: setSearchTerm };
-  const toolboxSort = { sortBy, onSortChange: setSortBy, sortDesc, onSortDescChange: setSortDesc };
+  const toolboxSort = { sortBy, onSortChange: setSortBy, sortDesc, onSortDescChange: setSortDesc, showCustomOrder: hasCustomOrder };
   // `shownPhotos`: what the layout shows, which "Select these N" picks.
   const buildToolboxFilters = (shownPhotos: Photo[]) => ({
     activeCount: activePanelFilterCount,
@@ -2204,7 +2274,8 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
           categories={folioCategories}
           photos={scopedPhotos}
           selectedCategoryId={selectedCategoryId}
-          onCategoryChange={setSelectedCategoryId}
+          selectedCategoryIds={pickedCategoryIds}
+          onCategoryChange={pickCategory}
           hasVideos={showMediaFilter}
         />
       ) : null;
@@ -2343,6 +2414,12 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
             className={theme.galleryLayout === 'gallery-story' && !selectionBarShown ? 'pt-20' : undefined}
           />
         )}
+        {(isClient || viaCustomer) && data.event.album_drafts_enabled === true && (
+          <GalleryAlbumDraftPanel
+            slug={slug}
+            className={theme.galleryLayout === 'gallery-story' && !selectionBarShown ? 'pt-20' : undefined}
+          />
+        )}
         </>)}
         <PhotoGridWithLayouts
           // Remount on a scope change (#1160): layout state such as the
@@ -2387,7 +2464,7 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
           slug={slug}
           people={peopleEnabled ? people : undefined}
           onSelectPerson={togglePerson}
-          categoryId={selectedCategoryId}
+          categoryId={categorySelectionKey}
           onFeedbackChange={handleFeedbackChange}
           heroPhotoOverride={staticHeroPhoto}
           feedbackEnabled={feedbackEnabled}
@@ -2500,13 +2577,15 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
           clientAccessControl={clientAccessControl}
           categories={filterCategories(data?.categories).filter(cat => photoCounts[cat.id] > 0)}
           selectedCategoryId={selectedCategoryId}
-          onCategoryChange={setSelectedCategoryId}
+          selectedCategoryIds={pickedCategoryIds}
+          onCategoryChange={pickCategory}
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
           sortBy={sortBy}
           onSortChange={setSortBy}
           sortDesc={sortDesc}
           onSortDescChange={setSortDesc}
+          showCustomOrder={hasCustomOrder}
           isSelectionMode={isSelectionMode}
           onToggleSelectionMode={toggleSelectionMode}
           hasVideos={hasVideoItems(scopedPhotos)}
@@ -2538,13 +2617,10 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
           mediaFilter={mediaFilter}
           onMediaFilterChange={setMediaFilter}
           showMediaFilter={showMediaFilter}
-          likeCount={likeCount}
           clearOwnLikes={feedbackSettings?.allow_likes ? {
             count: ownLikeCount,
             onClick: () => { if (isMobile) setSidebarOpen(false); setConfirmClearLikes(true); },
           } : undefined}
-          favoriteCount={favoriteCount}
-          ratedCount={ratedCount}
           colorLabelsEnabled={!!feedbackSettings?.allow_color_labels}
           activeColorFilters={activeColorFilters}
           onColorFilterChange={handleColorFilterToggle}
@@ -2635,6 +2711,7 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
         showHeaderDownload={allowDownloads && !(data && (data.photos?.length ?? 0) === 0)}
         onHeaderDownload={headerDownloadsSelection ? handleDownloadSelected : handleDownloadAll}
         headerDownloadCount={headerDownloadsSelection ? selectedPhotos.size : 0}
+        shareUrl={data?.event?.share_url}
         headerExtra={(() => {
           const items = [];
           if (!showSidebar && clientAccessControl) items.push(<React.Fragment key="client-access">{clientAccessControl}</React.Fragment>);
@@ -2680,6 +2757,7 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
         {clientAccessDialog}
         <GalleryWalkthroughHost walkthrough={walkthrough} ready={walkthroughReady} albumLinkPending={walkthroughAlbumPending} steps={walkthroughSteps} anchored />
         {(isClient || viaCustomer) && <GalleryProductPanel slug={slug} />}
+        {(isClient || viaCustomer) && data.event.album_drafts_enabled === true && <GalleryAlbumDraftPanel slug={slug} />}
         <PrintShopEntry />
         {/* Expiration Banner */}
         {showUrgentWarning && event.expires_at && (
@@ -2788,7 +2866,8 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
             categories={filterCategories(data.categories)}
             photos={scopedPhotos}
             selectedCategoryId={selectedCategoryId}
-            onCategoryChange={setSelectedCategoryId}
+            selectedCategoryIds={pickedCategoryIds}
+            onCategoryChange={pickCategory}
             hasVideos={showMediaFilter}
           />
         )}
@@ -2833,7 +2912,7 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
             slug={slug}
             people={peopleEnabled ? people : undefined}
             onSelectPerson={togglePerson} 
-            categoryId={selectedCategoryId}
+            categoryId={categorySelectionKey}
             onFeedbackChange={handleFeedbackChange}
             heroPhotoOverride={staticHeroPhoto}
             feedbackEnabled={feedbackEnabled}
@@ -2866,6 +2945,9 @@ const GalleryViewContent: React.FC<GalleryViewProps> = ({ slug, event, requiresP
             headerStyle={data?.event?.header_style || theme.headerStyle}
             heroDividerStyle={data?.event?.hero_divider_style || theme.heroDividerStyle || 'wave'}
             heroImageAnchor={data?.event?.hero_image_anchor || 'center'}
+            companyName={brandingSettings?.company_name}
+            // The cover links to the studio site only with the studio logo on it.
+            websiteUrl={data?.event?.hero_logo_url ? undefined : brandingSettings?.website_url}
             welcomeMessage={welcomeText.primary ?? undefined}
             isClient={isClient}
             onToggleVisibility={isClient ? handleToggleVisibility : undefined}

@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ToggleRight,
+  FolderTree,
   Images,
   BellRing,
   MessageSquare,
@@ -178,6 +179,44 @@ export const FeaturesTab: React.FC = () => {
             onToggle={(next) => setFlag('embed', next)}
           />
 
+          {/* Folders apart from filter categories (issue 2742): the
+              Categories tab lists filter categories only; folders are made
+              and edited in the Photos tab's folder bar. */}
+          <FeatureCard
+            icon={FolderTree}
+            title={t('settings.features.separateFolders.title', 'Folders separate from categories')}
+            description={t(
+              'settings.features.separateFolders.description',
+              'Folders organise a gallery into a tree guests navigate; categories filter photos across all folders. The Categories tab lists filter categories only, and folders are created, renamed, moved and deleted in the folder bar of the Photos tab. Turn this off to get back the switch that turns a category into a folder.',
+            )}
+            feature="separateFolders"
+            sidebarHidden
+            sidebarHiddenLabel={sidebarHiddenLabel}
+            enabled={staged.separateFolders}
+            onToggle={(next) => setFlag('separateFolders', next)}
+          />
+
+          {/* Several categories per photo (issue 2742, step 2). Needs
+              folders apart from categories (the dependency rules switch it
+              off without them). */}
+          <FeatureCard
+            icon={Tags}
+            title={t('settings.features.multiCategory.title', 'Several categories per photo')}
+            description={t(
+              'settings.features.multiCategory.description',
+              'A photo can be in more than one category, for example Group photos and Party. Guests can pick several category filters and see the photos that are in all of them. Turning this off keeps one category per photo, the first one; the others stay stored.',
+            )}
+            feature="multiCategory"
+            sidebarHidden
+            sidebarHiddenLabel={sidebarHiddenLabel}
+            enabled={staged.multiCategory}
+            onToggle={(next) => setFlag('multiCategory', next)}
+            disabled={!staged.separateFolders}
+            lockedReason={!staged.separateFolders
+              ? t('settings.features.multiCategory.requires', 'Needs Folders separate from categories.')
+              : undefined}
+          />
+
           {/* Photo editor: crop, light and colour corrections in
               the admin photo viewer. Non-destructive; guests see the edit. */}
           {/* Beta-only (backend utils/releaseChannel.js): a stable build
@@ -228,6 +267,7 @@ export const FeaturesTab: React.FC = () => {
 
           <FeatureCard icon={Images} title={t('printSales.adminTitle','Print sales')} description={t('printSales.featureDescription','Catalogue-backed photographic prints, invoice payments and manual lab fulfilment. Requires product configuration and billing.')} feature="printSales" sidebarHidden sidebarHiddenLabel={settingsOnlyLabel} enabled={staged.printSales} onToggle={next=>setFlag('printSales',next)} configureHref={settingsTabLink('printSales','printSales')} configureLabel={configureLabel}/>
           <FeatureCard icon={Images} title={t('albumProducts.featureTitle','Product configurator')} description={t('albumProducts.featureDescription','Shared product options for galleries and CRM quotes.')} feature="albumProducts" sidebarHidden sidebarHiddenLabel={settingsOnlyLabel} enabled={staged.albumProducts} onToggle={next=>setFlag('albumProducts',next)} configureHref={settingsTabLink('albumProducts','albumProducts')} configureLabel={configureLabel}/>
+          <FeatureCard icon={Images} title={t('albumDrafts.featureTitle','Album drafts')} description={t('albumDrafts.featureDescription','Experimental: generate optional timestamp-first album drafts from gallery metadata without AI.')} feature="albumDrafts" sidebarHidden sidebarHiddenLabel={settingsOnlyLabel} enabled={staged.albumDrafts} onToggle={next=>setFlag('albumDrafts',next)}/>
 
           {/* Face recognition (#1074). Requires the optional picpeak-ml
               sidecar container — with the flag on but no sidecar running,

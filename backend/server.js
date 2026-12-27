@@ -291,6 +291,8 @@ app.use('/api/analytics/tracker', require('./src/routes/analyticsTrackerProxy'))
 app.use('/api/gallery', require('./src/routes/gallery/snipcartWebhook'));
 // Stripe authenticates the original bytes with a timestamped signature.
 app.use('/api/photo-sales/stripe/webhook', require('./src/routes/stripeWebhook'));
+// Print lab connector callbacks authenticate the exact raw JSON bytes (HMAC-SHA256).
+app.use('/api/print-sales/connectors', require('./src/routes/printLabWebhook'));
 
 // Health check endpoint. Public, so it answers only `status` (see
 // src/services/healthCheck.js).
@@ -958,7 +960,9 @@ app.use('/api/admin/quotes',     require('./src/routes/adminQuotes'));
 // Quote catalogue + templates (#1451). Own prefix so its collection paths
 // never collide with /api/admin/quotes/:id.
 app.use('/api/admin/album-products', require('./src/routes/adminAlbumProducts'));
+app.use('/api/admin/album-drafts', require('./src/routes/adminAlbumDrafts'));
 app.use('/api/admin/print-sales', require('./src/routes/adminPrintSales'));
+app.use('/api/print-sales/artwork', require('./src/routes/publicPrintArtwork'));
 app.use('/api/admin/quote-catalog', require('./src/routes/adminQuoteCatalog'));
 app.use('/api/admin/invoices',   require('./src/routes/adminInvoices'));
 app.use('/api/admin/contracts',  require('./src/routes/adminContracts'));
@@ -1007,9 +1011,12 @@ app.use('/api/admin/api-tokens', require('./src/routes/adminApiTokens'));
 app.use('/api/admin/webhooks', require('./src/routes/adminWebhooks'));
 // Public v1 API for n8n / external integrations (#322). Mounted under
 // /api/v1; auth handled per-route via apiTokenAuth (Bearer tokens).
-app.use('/api/v1', require('./src/middleware/productUsage').productUsageApi, require('./src/routes/v1/events'));
+// Mount productUsageApi once so /api/v1/transfers does not pass through it
+// twice (once before v1/events and again before v1/transfers).
+app.use('/api/v1', require('./src/middleware/productUsage').productUsageApi);
+app.use('/api/v1', require('./src/routes/v1/events'));
 // PicTransfer sends through the same token surface (issue 2586).
-app.use('/api/v1', require('./src/middleware/productUsage').productUsageApi, require('./src/routes/v1/transfers'));
+app.use('/api/v1', require('./src/routes/v1/transfers'));
 
 // Epix feature layer — bookings, packages, transactions, reviews, BTS,
 // social, inbox, notifications, support, analytics, settings. Epix-owned;
@@ -1346,6 +1353,7 @@ async function startServerInternal() {
     // flush the counts, check the thresholds, alert once per kind per hour.
     require('./src/services/contract/signingSignals').startSigningSignals();
     require('./src/services/printSales/worker').start();
+    require('./src/services/albumDrafts/worker').start();
     // Custom-resolution download archives (#858) are disposable renditions —
     // sweep them once their TTL passes so .download-cache doesn't grow forever.
     // Best-effort, as before the scheduler refactor: a transient DB error on
@@ -1365,6 +1373,7 @@ async function startServerInternal() {
     // flag is OFF (the service short-circuits on empty result sets).
     startInvoiceScheduler();
     require('./src/services/photoCheckoutReconciler').start();
+    require('./src/services/invoicePaymentReconciler').start();
     
     // Initialize email transporter and start queue processor.
     // Skipped under the webhook transport (#1225): an install that switched to

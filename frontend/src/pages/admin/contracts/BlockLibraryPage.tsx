@@ -28,6 +28,7 @@ import { toast } from 'react-toastify';
 import { ScrollText, Plus, Trash2, Save } from 'lucide-react';
 import { Button, Card, Loading, useConfirm } from '../../../components/common';
 import { SUPPORTED_LANGUAGES } from '../../../components/common/LanguageSelector';
+import { displayContractBlockName } from '../../../utils/contractBlockLabel';
 import { useMutationWithToast } from '../../../hooks';
 import {
   contractsService,
@@ -47,6 +48,7 @@ const BODY_FIELD_BY_LOCALE: Record<string, keyof ContractBlock> = {
   pt: 'bodyTextPt',
   nl: 'bodyTextNl',
   fr: 'bodyTextFr',
+  pl: 'bodyTextPl',
 };
 
 /** Payload-key version of the same map — what the create/update API
@@ -58,6 +60,7 @@ const PAYLOAD_KEY_BY_LOCALE: Record<string, string> = {
   pt: 'bodyTextPt',
   nl: 'bodyTextNl',
   fr: 'bodyTextFr',
+  pl: 'bodyTextPl',
 };
 
 /** Selection state — either editing an existing block or composing
@@ -121,12 +124,13 @@ export const BlockLibraryPage: React.FC = () => {
         pt: b.bodyTextPt || '',
         nl: b.bodyTextNl || '',
         fr: b.bodyTextFr || '',
+        pl: b.bodyTextPl || '',
       });
     } else if (selection?.mode === 'new') {
       setSection('basics');
       setName('');
       setDescription('');
-      setBodies({ en: '', de: '', ru: '', pt: '', nl: '', fr: '' });
+      setBodies({ en: '', de: '', ru: '', pt: '', nl: '', fr: '', pl: '' });
     }
     setEditingLang('en');
   }, [selection]);
@@ -335,9 +339,9 @@ export const BlockLibraryPage: React.FC = () => {
                                   of pushing the badges out of the row. */}
                               <p
                                 className="font-medium text-heading truncate min-w-0"
-                                title={b.name}
+                                title={displayContractBlockName(t, b)}
                               >
-                                {b.name}
+                                {displayContractBlockName(t, b)}
                               </p>
                               <div className="flex items-center gap-1.5 flex-shrink-0">
                                 {b.isSystem && (

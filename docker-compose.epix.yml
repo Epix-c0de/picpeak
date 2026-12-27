@@ -1,0 +1,41 @@
+# Epix overlay — builds backend + frontend from the local Epix fork source
+# (the GHCR images carry upstream code only) and adds the super-admin
+# dashboard. Selected via COMPOSE_FILE in .env:
+#   COMPOSE_FILE=docker-compose.production.yml:docker-compose.epix.yml
+version: '3.8'
+
+services:
+  backend:
+    image: epix/backend:local
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+  frontend:
+    image: epix/frontend:local
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Vite inlines VITE_* at build time; .dockerignore drops .env*, so the
+        # Supabase project the frontend talks to arrives as build args from
+        # the deployment .env (see frontend/Dockerfile).
+        VITE_API_URL: ${VITE_API_URL:-/api}
+        VITE_SUPABASE_URL: ${PICPEAK_SUPABASE_URL:-}
+        VITE_SUPABASE_ANON_KEY: ${PICPEAK_SUPABASE_ANON_KEY:-}
+
+  super-admin:
+    image: epix/super-admin:local
+    container_name: epix-super-admin
+    build:
+      context: ../super-admin-dashboard
+      dockerfile: Dockerfile
+    environment:
+      # Reaches the PicPeak backend by service name on the shared network.
+      PICPEAK_BACKEND_URL: ${PICPEAK_BACKEND_URL:-http://backend:3000}
+    ports:
+      - "3011:3011"
+    networks:
+      - picpeak-network
+      - default
+    restart: unless-stopped

@@ -270,7 +270,8 @@
     "largeFileReplaceSkipped": "Le remplacement par nom n'est pas pris en charge pour les fichiers au-delà de la taille du lot ; téléversez-le sans remplacement.",
     "capacity": {
       "paused": "Le téléversement est suspendu pour un moment. Veuillez réessayer dans quelques instants."
-    }
+    },
+    "moreCategories": "Aussi dans ces catégories"
   },
   "navigation": {
     "dashboard": "Tableau de bord",
@@ -331,6 +332,7 @@
     "passwordHint": "Le mot de passe a été fourni par l'organisateur de l'événement. Contactez-le si vous ne l'avez pas."
   },
   "gallery": {
+    "studioWebsite": "Site web du studio",
     "selfie": {
       "open": "Trouver mes photos avec un selfie",
       "title": "Trouver mes photos",
@@ -753,6 +755,12 @@
       "fileInstead": "Télécharger le fichier à la place",
       "body": "Votre téléchargement est prêt. Touchez Enregistrer dans Photos, puis choisissez Enregistrer l'image dans le menu de partage.",
       "tooLarge": "Ces photos sont trop volumineuses pour être enregistrées dans Photos en une fois (plus de 30 Mo) ; elles arrivent donc en ZIP. Sélectionnez-en moins pour les enregistrer dans Photos."
+    },
+    "share": {
+      "button": "Partager",
+      "copyLink": "Copier le lien",
+      "copied": "Lien copié",
+      "email": "E-mail"
     }
   },
   "categories": {
@@ -792,8 +800,12 @@
       "sharedHint": "Une catégorie partagée : son nom se modifie dans les Paramètres. Les traductions ici ne valent que pour cette galerie.",
       "defaultHint": "Le nom tel que vous l’avez créé. Les traductions ne valent que pour cette galerie.",
       "saved": "Traductions du nom de catégorie enregistrées",
-      "saveFailed": "Impossible d’enregistrer les traductions du nom de catégorie"
-    }
+      "saveFailed": "Impossible d’enregistrer les traductions du nom de catégorie",
+      "folderLabel": "Nom du dossier",
+      "folderNames": "Noms des dossiers dans d'autres langues",
+      "editFolder": "Nom du dossier dans d'autres langues"
+    },
+    "foldersSeparateHint": "Les dossiers se gèrent dans la barre des dossiers de l'onglet Photos. Les catégories filtrent les photos dans tous les dossiers."
   },
   "eventCode": {
     "title": "Trouver votre galerie",
@@ -930,7 +942,7 @@
     "categories": "Catégories",
     "eventInformation": "Informations sur l'événement",
     "sourceMode": "Mode source",
-    "sourceModeManaged": "Géré (téléversement vers Epix)",
+    "sourceModeManaged": "Géré (téléversement vers PicPeak)",
     "sourceModeReference": "Référencer un dossier externe",
     "sourceModeHelp": "Utilisez le mode géré pour les téléversements directs ou pointez vers un dossier /external-media monté lorsque vous utilisez un stockage local.",
     "externalFolder": "Dossier externe",
@@ -1342,6 +1354,8 @@
     "neutralPhotoLabelsHelp": "Les invités voient « Photo 12 sur 84 » au lieu du nom de fichier de l’appareil dans la vue plein écran, dans les légendes des vignettes et dans le texte des lecteurs d’écran. Les téléchargements gardent leurs noms de fichier, et la liste « Copier les noms de fichiers » n’est pas proposée aux invités. L’administration affiche toujours les noms de fichier.",
     "walkthroughEnabled": "Afficher une visite guidée à la première visite",
     "walkthroughEnabledHelp": "Clients et invités voient lors de leur première visite une courte présentation de ce que propose cette galerie. Ils peuvent la passer et la rouvrir avec l'icône d'aide.",
+    "allowSharing": "Afficher un bouton Partager dans la galerie",
+    "allowSharingHelp": "Les visiteurs peuvent transmettre le lien invité de cette galerie : le copier, l'envoyer par e-mail ou via le menu de partage de leur téléphone. Qui le reçoit ouvre la galerie en tant qu'invité, jamais avec l'accès d'un client (une galerie protégée demande toujours le mot de passe).",
     "welcomeEditor": {
       "lineBreaksPreserved": "Les sauts de ligne sont conservés dans les e-mails",
       "preview": "Aperçu :"
@@ -1568,7 +1582,7 @@
     },
     "updateNotifications": {
       "title": "Notifications de mise à jour",
-      "description": "Recevez des notifications par e-mail lorsqu'une nouvelle version de Epix est disponible.",
+      "description": "Recevez des notifications par e-mail lorsqu'une nouvelle version de PicPeak est disponible.",
       "enableEmails": "Activer les notifications par e-mail",
       "enableEmailsDesc": "Envoyer un e-mail aux administrateurs lorsqu'une nouvelle version est disponible",
       "recipients": "Destinataires des e-mails",
@@ -1635,7 +1649,9 @@
       "deliveryDaysHelp": "Si une première sélection démarre sans date promise, la galerie complète est due ce nombre de jours après la date de l'événement.",
       "defaultAllowDecisions": "Approuver / refuser chaque photo",
       "defaultWalkthroughEnabled": "Afficher une visite guidée à la première visite par défaut",
-      "defaultWalkthroughEnabledHelp": "Les nouvelles galeries démarrent avec la visite guidée activée. Les galeries existantes gardent leur propre réglage."
+      "defaultWalkthroughEnabledHelp": "Les nouvelles galeries démarrent avec la visite guidée activée. Les galeries existantes gardent leur propre réglage.",
+      "defaultAllowSharing": "Afficher un bouton Partager dans les nouvelles galeries",
+      "defaultAllowSharingHelp": "Les nouvelles galeries démarrent avec le bouton Partager activé. Les galeries existantes gardent leur propre réglage."
     },
     "imageSecurity": {
       "title": "Protection des images",
@@ -1865,8 +1881,8 @@
       },
       "galleries": {
         "title": "Galeries",
-        "description": "La surface principale de Epix. Toujours disponible.",
-        "locked": "Les galeries sont la base de Epix et ne peuvent pas être désactivées."
+        "description": "La surface principale de PicPeak. Toujours disponible.",
+        "locked": "Les galeries sont la base de PicPeak et ne peuvent pas être désactivées."
       },
       "reminderEmails": {
         "title": "E-mails de rappel",
@@ -1915,6 +1931,15 @@
         "title": "Tags automatiques",
         "description": "Taguer les photos par scène (cérémonie, gâteau, danse, extérieur…) pour que les invités puissent filtrer une galerie. Fonctionne sur votre propre serveur, dans le même conteneur ML facultatif que la détection des visages, avec un modèle de tagage en plus. Les tags décrivent des scènes, pas des personnes. Reste désactivé tant que vous ne l'activez pas aussi pour chaque galerie.",
         "lockedSingleContainer": "Indisponible sur l'image tout-en-un. Le tagage nécessite le conteneur ML séparé."
+      },
+      "separateFolders": {
+        "title": "Dossiers séparés des catégories",
+        "description": "Les dossiers organisent une galerie en arborescence que les invités parcourent ; les catégories filtrent les photos dans tous les dossiers. L'onglet Catégories n'affiche que les catégories de filtre, et les dossiers se créent, se renomment, se déplacent et se suppriment dans la barre des dossiers de l'onglet Photos. Désactivez cette option pour retrouver l'interrupteur qui transforme une catégorie en dossier."
+      },
+      "multiCategory": {
+        "title": "Plusieurs catégories par photo",
+        "description": "Une photo peut appartenir à plusieurs catégories, par exemple Photos de groupe et Fête. Les invités peuvent choisir plusieurs filtres de catégorie et voir les photos qui sont dans toutes. Désactivé, chaque photo garde une catégorie, la première ; les autres restent enregistrées.",
+        "requires": "Nécessite Dossiers séparés des catégories."
       }
     },
     "customerSurface": {
@@ -2100,6 +2125,10 @@
     "companyTaglineHelp": "Une courte description de votre entreprise",
     "supportEmail": "E-mail de support",
     "supportEmailHelp": "E-mail de contact pour le support aux invités",
+    "websiteUrl": "Site web",
+    "websiteUrlHelp": "Votre logo et le nom du studio dans les galeries renvoient ici (ouverture dans un nouvel onglet). Laissez vide pour aucun lien.",
+    "websiteUrlInvalid": "Saisissez une adresse complète commençant par https:// ou http://.",
+    "websiteUrlFromProfile": "Repris de votre profil d'entreprise. Enregistrez pour que vos galeries y renvoient.",
     "footerText": "Texte du pied de page",
     "logo": "Logo",
     "uploadLogo": "Téléverser le logo",
@@ -2249,8 +2278,8 @@
     "pdfFontSavedToast": "Police PDF enregistrée.",
     "heroPlaceholderText": "La photo d'en-tête de votre événement apparaîtra ici",
     "whiteLabel": "Marque blanche",
-    "hidePoweredBy": "Masquer la mention \"Propulsé par Epix\"",
-    "hidePoweredByHelp": "Supprimez la mention Epix des pieds de page des galeries pour une expérience entièrement en marque blanche",
+    "hidePoweredBy": "Masquer la mention \"Propulsé par PicPeak\"",
+    "hidePoweredByHelp": "Supprimez la mention PicPeak des pieds de page des galeries pour une expérience entièrement en marque blanche",
     "logoCustomization": "Personnalisation du logo",
     "changeLogo": "Modifier le logo",
     "logoSizeSmall": "Petit (32px)",
@@ -2413,7 +2442,7 @@
       "upToDate": "Vous êtes à jour",
       "updateNow": "Mettre à jour maintenant",
       "updateDialog": {
-        "title": "Mettre à jour Epix",
+        "title": "Mettre à jour PicPeak",
         "detectedEnv": "Environnement détecté",
         "beforeUpdating": "Avant de mettre à jour :",
         "updateCommands": "Commandes de mise à jour :",
@@ -4011,7 +4040,8 @@
     "captureDateOldest": "Date de capture (du plus ancien au plus récent)",
     "filenameAZ": "Nom de fichier (A-Z)",
     "filenameZA": "Nom de fichier (Z-A)",
-    "dateTaken": "Date de prise de vue"
+    "dateTaken": "Date de prise de vue",
+    "photographersOrder": "Ordre du photographe"
   },
   "highlights": {
     "mode": "Mises en avant",
@@ -4138,6 +4168,19 @@
       "hiddenUntilApproved": "Masquée pour les invités et les clients jusqu'à approbation",
       "skippedOnShow_one": "{{count}} photo attend une vérification et reste masquée jusqu'à son approbation",
       "skippedOnShow_other": "{{count}} photos attendent une vérification et restent masquées jusqu'à leur approbation"
+    },
+    "categoriesOfPhoto": "Catégories de cette photo",
+    "moreCategories": "{{count}} autres catégories",
+    "categoryMode": {
+      "legend": "Que faire",
+      "set": "Remplacer leurs catégories",
+      "add": "Ajouter une catégorie",
+      "remove": "Retirer une catégorie",
+      "addConfirm": "Ajouter la catégorie",
+      "removeConfirm": "Retirer la catégorie",
+      "added": "{{category}} ajoutée à {{count}} photos",
+      "removed": "{{category}} retirée de {{count}} photos",
+      "title": "Catégories de {{count}} photos"
     }
   },
   "customer": {
@@ -4764,6 +4807,32 @@
       "project_date": "Date de l'événement (du projet)",
       "project_location": "Lieu (du projet)",
       "project_guests": "Nombre d'invités (du projet)"
+    }
+  },
+  "contracts": {
+    "blocks": {
+      "systemNames": {
+        "basics_service": "Objet du contrat (photo/vidéo)",
+        "image_rights_private": "Droits à l’image — usage privé",
+        "image_rights_commercial": "Droits à l’image — usage commercial",
+        "model_release_private": "Cession de droit à l’image — privé",
+        "model_release_commercial": "Cession de droit à l’image — commercial",
+        "model_release_minors": "Prises de vue de mineurs",
+        "dsgvo_data_protection": "Protection des données (RGPD)",
+        "payment_terms_reference": "Conditions de paiement (référence)",
+        "cancellation_tiered": "Conditions d’annulation (échelonnées)",
+        "nda_mutual": "Confidentialité (mutuelle)",
+        "closing_jurisdiction_ch": "Dispositions finales (droit suisse)",
+        "closing_jurisdiction_de": "Dispositions finales (droit allemand)"
+      }
+    }
+  },
+  "transfers": {
+    "upload": {
+      "chooseFromGallery": "Choisir dans la galerie",
+      "takePhoto": "Prendre une photo",
+      "browseFiles": "Parcourir les fichiers",
+      "pickerGroup": "Choisir la source de téléversement"
     }
   }
 }

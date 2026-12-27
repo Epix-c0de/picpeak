@@ -27,6 +27,7 @@ const { normaliseSchedule, _internal: tz } = require('../utils/businessHours');
 const { toTimestamp } = require('../utils/dateNormalize');
 const pricingFactors = require('./pricingFactorService');
 const { scheduledTask } = require('./scheduledTask');
+const calendarSync = require('./calendarSync');
 
 const STATUSES = ['awaiting_payment', 'pending', 'accepted', 'declined', 'expired'];
 // Deposit states that keep a pending request (and its slot) until decided.
@@ -52,7 +53,7 @@ const CLIENT_WINDOW_MS = 24 * 3600000;
 const ACCEPTING_MS = 15 * 60000;
 // Declined and expired requests are purged after this many days.
 const RETENTION_DAYS = 180;
-const LANGUAGES = ['en', 'de', 'fr', 'nl', 'pt', 'ru', 'es', 'sl'];
+const LANGUAGES = ['en', 'de', 'fr', 'nl', 'pt', 'ru', 'es', 'sl', 'pl'];
 // One constant key for pg_advisory_xact_lock: request inserts take turns.
 const ADVISORY_LOCK_KEY = 24400354;
 
@@ -262,10 +263,35 @@ function holdsSlot(q, now) {
 }
 
 /**
+ * ANDs "an accepted request that still holds its slot" onto `q`.
+ *
+ * An accepted request is busy while its quote is: once the quote is deleted
+ * or declined the time is free again, with no step for the admin. An expired
+ * quote still holds it: the admin may reissue it. Accepting claims the request
+ * first and writes quote_id only after the customer, project and quote exist,
+ * so a request accepted moments ago with no quote yet is busy too. The
+ * external calendar event follows the same rule (issue 2830).
+ */
+function acceptedAndLive(q, conn, now) {
+  return q.where('booking_requests.status', 'accepted').andWhere((link) => link
+    .whereExists((e) => e.select(conn.raw('1')).from('quotes')
+      .whereRaw('quotes.id = booking_requests.quote_id').whereNot('quotes.status', 'declined'))
+    .orWhere((fresh) => fresh.whereNull('booking_requests.quote_id')
+      .andWhere('booking_requests.decided_at', '>', ts(now.getTime() - ACCEPTING_MS))));
+}
+
+/**
  * Busy intervals overlapping [from, to), as { start: ms, end: ms }.
  * `excludeRequestId` leaves one request out (re-checking its own slot).
  */
-async function busyIntervals(from, to, zone, { excludeRequestId = null, now = new Date(), conn = db } = {}) {
+async function busyIntervals(from, to, zone, {
+  excludeRequestId = null,
+  now = new Date(),
+  conn = db,
+  externalBusy = null,
+  liveExternal = false,
+  excludeExternalUids = [],
+} = {}) {
   const busy = [];
 
   const blocks = await conn('booking_blocks').where('starts_at', '<', ts(to)).andWhere('ends_at', '>', ts(from));
@@ -274,16 +300,7 @@ async function busyIntervals(from, to, zone, { excludeRequestId = null, now = ne
   const requests = conn('booking_requests')
     .where('starts_at', '<', ts(to)).andWhere('ends_at', '>', ts(from))
     .andWhere((q) => {
-      // An accepted request is busy while its quote is: once the quote is
-      // deleted or declined the time is free again, with no step for the admin.
-      // An expired quote still holds it: the admin may reissue it.
-      // Accepting claims the request first and writes quote_id only after the
-      // customer, project and quote exist, so a request accepted moments ago
-      // with no quote yet is busy too.
-      q.where((a) => a.where('status', 'accepted').andWhere((link) => link
-        .whereExists((e) => e.select(conn.raw('1')).from('quotes')
-          .whereRaw('quotes.id = booking_requests.quote_id').whereNot('quotes.status', 'declined'))
-        .orWhere((fresh) => fresh.whereNull('quote_id').andWhere('decided_at', '>', ts(now.getTime() - ACCEPTING_MS)))));
+      q.where((a) => acceptedAndLive(a, conn, now));
       holdsSlot(q, now);
     });
   if (excludeRequestId) requests.whereNot('id', excludeRequestId);
@@ -317,6 +334,26 @@ async function busyIntervals(from, to, zone, { excludeRequestId = null, now = ne
       });
     }
   }
+
+  // Connected external calendars (CalDAV / future OAuth drivers).
+  // Callers holding a DB write lock (createRequest / acceptRequest / late
+  // deposit restore) MUST pre-fetch `externalBusy` with `live: true` before
+  // starting the transaction so SQLite/PG locks are never held across HTTP I/O.
+  let ext;
+  if (Array.isArray(externalBusy)) {
+    ext = externalBusy;
+  } else {
+    if (conn !== db) {
+      throw new Error('busyIntervals cannot fetch external calendars inside a transaction; pass pre-fetched externalBusy');
+    }
+    ext = await calendarSync.fetchExternalBusyIntervals(from, to, zone, {
+      live: liveExternal,
+      excludeUids: excludeExternalUids,
+      conn,
+    });
+  }
+  for (const b of ext) busy.push({ start: b.start, end: b.end });
+
   return busy;
 }
 
@@ -326,7 +363,7 @@ async function busyIntervals(from, to, zone, { excludeRequestId = null, now = ne
  *   slots: Array<{start: string, end: string}>}>}
  */
 async function availableSlots(preset, {
-  from, to, values = {}, now = new Date(), conn = db,
+  from, to, values = {}, now = new Date(), conn = db, externalBusy = null, liveExternal = false,
 } = {}) {
   const settings = await getSettings(conn);
   const { schedule, timezone } = await workingHours(conn);
@@ -344,8 +381,26 @@ async function availableSlots(preset, {
   const after = tz.addDays(toDay.y, toDay.mo, toDay.d, 1);
   const rangeEnd = tz.zonedWallClockToUtc(after.y, after.mo, after.d, 0, 0, timezone);
   const bufferMs = settings.buffer_minutes * 60000;
-  const busy = (await busyIntervals(rangeStart, rangeEnd, timezone, { now, conn }))
-    .map((b) => ({ start: b.start - bufferMs, end: b.end + bufferMs }));
+
+  // Clamp external calendar fetches to the bookable [earliest, latest] horizon
+  // so arbitrary out-of-horizon /slots queries cannot trigger outbound REPORTs.
+  let resolvedExternalBusy = externalBusy;
+  if (!Array.isArray(resolvedExternalBusy) && conn === db) {
+    const clampedStart = Math.max(rangeStart.getTime(), earliest - bufferMs);
+    const clampedEnd = Math.min(rangeEnd.getTime(), latest + duration * 60000 + bufferMs);
+    resolvedExternalBusy = clampedStart < clampedEnd
+      ? await calendarSync.fetchExternalBusyIntervals(
+        new Date(clampedStart),
+        new Date(clampedEnd),
+        timezone,
+        { live: liveExternal },
+      )
+      : [];
+  }
+
+  const busy = (await busyIntervals(rangeStart, rangeEnd, timezone, {
+    now, conn, externalBusy: resolvedExternalBusy, liveExternal,
+  })).map((b) => ({ start: b.start - bufferMs, end: b.end + bufferMs }));
 
   const slots = [];
   const step = settings.slot_step_minutes;
@@ -387,7 +442,10 @@ function newReference() {
 
 // Hourly, so holds run out and old requests are purged while the booking
 // pages are not being used, and with the flag off.
-const housekeeping = scheduledTask(() => expireStaleHolds(), { schedule: '25 * * * *' });
+const housekeeping = scheduledTask(async () => {
+  await expireStaleHolds();
+  await reconcileCalendarEvents();
+}, { schedule: '25 * * * *' });
 function startBookingHousekeeping() { housekeeping.start(); }
 const stopBookingHousekeeping = () => housekeeping.stop();
 
@@ -395,7 +453,27 @@ const stopBookingHousekeeping = () => housekeeping.stop();
  * Pending requests whose hold ran out become `expired`; so do requests whose
  * deposit checkout was never paid (part 3).
  */
-async function expireStaleHolds(now = new Date()) {
+async function expireStaleHolds(now = new Date(), { awaitExternalCleanup = true } = {}) {
+  const candidates = await db('booking_requests')
+    .where({ status: 'pending' })
+    .andWhere('hold_expires_at', '<=', ts(now))
+    .whereNotIn('deposit_status', PAID_DEPOSIT)
+    .where(function() {
+      this.whereNotNull('external_event_href').orWhereNotNull('external_event_uid');
+    });
+
+  // Transition each synced hold atomically before queuing a remote DELETE so a
+  // concurrent admin accept cannot have its newly CONFIRMED event removed.
+  const expiredExternally = [];
+  for (const row of candidates) {
+    const transitioned = await db('booking_requests')
+      .where({ id: row.id, status: 'pending' })
+      .andWhere('hold_expires_at', '<=', ts(now))
+      .whereNotIn('deposit_status', PAID_DEPOSIT)
+      .update({ status: 'expired', updated_at: ts(now) });
+    if (transitioned) expiredExternally.push(row);
+  }
+
   const pending = db('booking_requests').where({ status: 'pending' }).andWhere('hold_expires_at', '<=', ts(now));
   // A request whose deposit came in (or is under review) holds its slot
   // until the admin decides: expiring it would free the time and keep the
@@ -404,13 +482,132 @@ async function expireStaleHolds(now = new Date()) {
   await pending.update({ status: 'expired', updated_at: ts(now) });
   await db('booking_requests').where({ status: 'awaiting_payment' }).andWhere('hold_expires_at', '<=', ts(now))
     .update({ status: 'expired', deposit_status: 'expired', updated_at: ts(now) });
+
+  if (expiredExternally.length) {
+    const runCleanup = async () => {
+      for (const row of expiredExternally) {
+        await calendarSync.syncBookingRemoved(row).catch((err) => {
+          logger.warn('Background external hold cleanup failed', { requestId: row.id, err: err.message });
+        });
+      }
+    };
+    if (awaitExternalCleanup) {
+      await runCleanup();
+    } else {
+      void runCleanup();
+    }
+  }
   // Retention: declined and expired requests hold a client's details and
   // never became a customer; they go after RETENTION_DAYS. A deposit that
   // still needs the admin (paid, under review, refund failed) keeps its row.
-  const purge = db('booking_requests').whereIn('status', ['declined', 'expired'])
-    .andWhere('updated_at', '<', ts(now.getTime() - RETENTION_DAYS * 86400000));
-  purge.whereNotIn('deposit_status', [...PAID_DEPOSIT, 'refund_failed']);
-  await purge.del();
+  const due = () => db('booking_requests').whereIn('status', ['declined', 'expired'])
+    .andWhere('updated_at', '<', ts(now.getTime() - RETENTION_DAYS * 86400000))
+    .whereNotIn('deposit_status', [...PAID_DEPOSIT, 'refund_failed']);
+  // A request whose event is still in a connected calendar keeps its row, or
+  // its UID would stop being recognised and the leftover event would block
+  // that time for good (issue 2830). Its details still go on time: the row is
+  // redacted, and housekeeping keeps trying to remove the event.
+  const remoteLeft = (q) => q.whereNotNull('external_event_href').whereNotNull('external_calendar_id');
+  await due().where(remoteLeft).whereNot('email', ERASED_EMAIL).update(REDACTED_REQUEST);
+  await due().whereNot(remoteLeft).del();
+}
+
+/** What erasure and retention leave of a request: when and what, not who. */
+const REDACTED_REQUEST = Object.freeze({
+  name: 'Erased', email: ERASED_EMAIL, phone: null, company: null, message: null,
+  decline_reason: null, client_ip_hash: null,
+});
+
+/** Whether a request's external calendar event should exist right now. */
+async function wantsCalendarEvent(request, now = new Date()) {
+  if (request.status === 'pending' || request.status === 'awaiting_payment') {
+    return request.status === 'pending' ? 'TENTATIVE' : null;
+  }
+  if (request.status !== 'accepted') return null;
+  const live = await require('../database/crmAccess').withTrustedCrmAccess('booking calendar sync',
+    () => db('booking_requests').where('booking_requests.id', request.id)
+      .where((q) => acceptedAndLive(q, db, now)).first('booking_requests.id'));
+  return live ? 'CONFIRMED' : null;
+}
+
+/**
+ * Bring one request's external calendar event in line with the request
+ * (issue 2830): write or update it while the request holds its slot, remove
+ * it once it doesn't (declined, expired, erased, or accepted with its quote
+ * declined or deleted). Never throws into the caller; a failure is recorded
+ * on the request as `external_sync_error`. Returns the fresh row.
+ */
+async function syncCalendarEvent(id, { now = new Date() } = {}) {
+  const request = await db('booking_requests').where({ id }).first();
+  if (!request) return null;
+  try {
+    const wanted = await wantsCalendarEvent(request, now);
+    if (wanted === 'TENTATIVE') await calendarSync.syncBookingCreated(request);
+    else if (wanted === 'CONFIRMED') await calendarSync.syncBookingAccepted(request);
+    else await calendarSync.syncBookingRemoved(request);
+  } catch (err) {
+    logger.warn('Booking calendar sync failed', { requestId: id, err: err.message });
+  }
+  return db('booking_requests').where({ id }).first();
+}
+
+const RECONCILE_BATCH = 20;
+
+/**
+ * Housekeeping (issue 2830): remove events whose request no longer holds its
+ * slot, and retry writes that failed. Only requests whose calendar is still
+ * known; one whose connection is gone cannot be reached and is left alone
+ * (its calendar is not read any more either). Outside any transaction.
+ */
+async function reconcileCalendarEvents(now = new Date()) {
+  if (!(await db.schema.hasTable('booking_calendar_connections'))) return { checked: 0 };
+  const stale = await require('../database/crmAccess').withTrustedCrmAccess('booking calendar sync',
+    () => db('booking_requests')
+      .whereNotNull('external_event_href').whereNotNull('external_calendar_id')
+      .where((q) => q.whereIn('status', ['declined', 'expired'])
+        .orWhere((a) => a.where('status', 'accepted').whereNot((live) => acceptedAndLive(live, db, now))))
+      .orderBy('id').limit(RECONCILE_BATCH).pluck('id'));
+  // A write that failed and never produced an event. A failed update of an
+  // existing event is a conflict with an edit made in that calendar and is
+  // not retried blindly.
+  const failed = await db('booking_requests')
+    .whereNotNull('external_sync_error').whereNull('external_event_href')
+    .whereIn('status', ['pending', 'accepted'])
+    .orderBy('id').limit(RECONCILE_BATCH).pluck('id');
+  const ids = [...new Set([...stale, ...failed])];
+  for (const id of ids) await syncCalendarEvent(id, { now });
+  return { checked: ids.length };
+}
+
+/**
+ * Before a calendar connection is deleted (issue 2830): remove the events it
+ * holds for requests that no longer hold a slot, holds included. Events of
+ * live accepted bookings stay: they are real appointments in the studio's
+ * calendar, and deleting the connection says nothing about them.
+ */
+async function prepareConnectionDelete(connectionId, now = new Date()) {
+  if (!(await db.schema.hasTable('booking_external_calendars'))) return { removed: 0, kept: 0 };
+  const calIds = await db('booking_external_calendars').where({ connection_id: connectionId }).pluck('id');
+  if (!calIds.length) return { removed: 0, kept: 0 };
+  const rows = await db('booking_requests').whereIn('external_calendar_id', calIds)
+    .whereNotNull('external_event_href');
+  let removed = 0;
+  let kept = 0;
+  for (const row of rows) {
+    if ((await wantsCalendarEvent(row, now)) === 'CONFIRMED') { kept += 1; continue; }
+    const result = await calendarSync.syncBookingRemoved(row).catch(() => null);
+    if (result && result.deleted) removed += 1;
+  }
+  return { removed, kept };
+}
+
+/**
+ * After a customer erasure has committed (issue 2830): the requests
+ * `forgetCustomer` returned. Declined ones lose their event; a live accepted
+ * booking keeps its appointment, rewritten with the redacted name.
+ */
+async function afterCustomerErased(requestIds = []) {
+  for (const id of requestIds) await syncCalendarEvent(id);
 }
 
 /**
@@ -442,10 +639,12 @@ async function forgetCustomer(trx, customerId, emails = []) {
   const open = rows().whereIn('status', ['pending', 'expired', 'awaiting_payment']);
   open.where((q) => q.whereNull('deposit_status').orWhereNotIn('deposit_status', PAID_DEPOSIT));
   await open.update({ status: 'declined', decided_at: ts(new Date()) });
-  await rows().update({
-    name: 'Erased', email: ERASED_EMAIL, phone: null, company: null, message: null,
-    decline_reason: null, client_ip_hash: null, updated_at: ts(new Date()),
-  });
+  // Requests with an event in an external calendar: the caller syncs them
+  // once the erasure has committed (afterCustomerErased), never inside it.
+  const withEvents = await rows().where((q) => q.whereNotNull('external_event_href')
+    .orWhereNotNull('external_sync_error')).pluck('id');
+  await rows().update({ ...REDACTED_REQUEST, updated_at: ts(new Date()) });
+  return withEvents;
 }
 
 /**
@@ -523,10 +722,32 @@ async function createRequest(input) {
   if (Number.isNaN(start.getTime())) throw new AppError('Pick a time', 400, 'BOOKING_SLOT_INVALID');
   const email = String(input.email).trim().toLowerCase().slice(0, 255);
   const ipHash = clientHash(input.clientKey);
-  await expireStaleHolds(now);
+  await expireStaleHolds(now, { awaitExternalCleanup: false });
   // The slot length follows the values the estimate was priced with: a
   // factor the client cannot see keeps its default, whatever was posted.
   const pricedValues = estimate.snapshot.values;
+
+  // Run cheap local checks BEFORE any outbound external calendar HTTP call so
+  // over-cap or already-locally-taken requests cannot drive outbound traffic.
+  await assertMayRequest(db, { email, ipHash, settings, now });
+  const localPrecheck = await isSlotFree(preset, start.toISOString(), pricedValues, {
+    now, conn: db, externalBusy: [],
+  });
+  if (!localPrecheck.free) {
+    throw new ConflictError('This time is no longer available. Please pick another one.', 'start');
+  }
+
+  // Forced real-time external calendar check before entering the DB write
+  // transaction so we never hold SQLite/PG locks across external HTTP I/O.
+  const { timezone: studioTz } = await workingHours();
+  const startDay = tz.getZonedParts(start, studioTz);
+  const nextDay = tz.addDays(startDay.y, startDay.mo, startDay.d, 1);
+  const externalBusy = await calendarSync.fetchExternalBusyIntervals(
+    tz.zonedWallClockToUtc(startDay.y, startDay.mo, startDay.d, 0, 0, studioTz),
+    tz.zonedWallClockToUtc(nextDay.y, nextDay.mo, nextDay.d, 0, 0, studioTz),
+    studioTz,
+    { live: true },
+  );
   // Part 3: a deposit, when the service asks for one and Stripe is set up.
   // The slot is then held only for the checkout until the payment is in.
   const deposits = require('./bookingDeposits');
@@ -544,7 +765,9 @@ async function createRequest(input) {
     repeat = await openRequests(trx, now).whereRaw('LOWER(email) = ?', [email]).first('id');
     // Every read goes through `trx`: SQLite has one connection, and a read
     // on the global handle inside this transaction would wait for itself.
-    const { free, durationMinutes: duration } = await isSlotFree(preset, start.toISOString(), pricedValues, { now, conn: trx });
+    const { free, durationMinutes: duration } = await isSlotFree(preset, start.toISOString(), pricedValues, {
+      now, conn: trx, externalBusy,
+    });
     if (!free) throw new ConflictError('This time is no longer available. Please pick another one.', 'start');
     const inserted = await trx('booking_requests').insert({
       reference: newReference(),
@@ -575,12 +798,14 @@ async function createRequest(input) {
     }).returning('id');
     return typeof inserted[0] === 'object' ? inserted[0].id : inserted[0];
   });
-  const request = await db('booking_requests').where({ id: insertId }).first();
+  let request = await db('booking_requests').where({ id: insertId }).first();
   if (takesDeposit) {
-    // Mails wait for the payment (bookingDeposits.reconcileSession).
+    // Mails and external hold write-back wait for payment (bookingDeposits.reconcileSession).
     const checkoutUrl = await deposits.startCheckout(request, statusToken);
     return { request: await db('booking_requests').where({ id: insertId }).first(), checkoutUrl, statusToken };
   }
+  await calendarSync.syncBookingCreated(request);
+  request = await db('booking_requests').where({ id: insertId }).first();
   // A second open request from the same address: the business is told, the
   // client is not mailed again.
   await require('./bookingNotifications').notifyReceived(request, { mailClient: !repeat }).catch((err) => {
@@ -683,13 +908,19 @@ function quoteLines(request) {
  * another held or accepted request)? Notice period and opening hours are not
  * re-checked: the studio may accept what it likes.
  */
-async function slotTaken(request, conn = db) {
+async function slotTaken(request, conn = db, { externalBusy = null, liveExternal = false } = {}) {
   const settings = await getSettings(conn);
   const { timezone } = await workingHours(conn);
   const start = toDate(request.starts_at).getTime();
   const end = toDate(request.ends_at).getTime();
   const bufferMs = settings.buffer_minutes * 60000;
-  const busy = await busyIntervals(new Date(start - bufferMs), new Date(end + bufferMs), timezone, { excludeRequestId: request.id, conn });
+  const busy = await busyIntervals(new Date(start - bufferMs), new Date(end + bufferMs), timezone, {
+    excludeRequestId: request.id,
+    conn,
+    externalBusy,
+    liveExternal,
+    excludeExternalUids: request.external_event_uid ? [request.external_event_uid] : [],
+  });
   return busy.some((b) => start < b.end + bufferMs && end > b.start - bufferMs);
 }
 
@@ -719,6 +950,21 @@ async function linkRequest(id, customer, project, quoteId) {
  */
 async function acceptRequest(id, adminId) {
   await expireStaleHolds();
+  // Forced live external calendar check BEFORE taking the DB request lock so
+  // we never hold SQLite/PG locks across network I/O.
+  const preview = await db('booking_requests').where({ id }).first();
+  let externalBusy = null;
+  if (preview && ['pending', 'expired'].includes(preview.status)) {
+    const settings = await getSettings();
+    const { timezone: studioTz } = await workingHours();
+    const bufferMs = settings.buffer_minutes * 60000;
+    externalBusy = await calendarSync.fetchExternalBusyIntervals(
+      new Date(toDate(preview.starts_at).getTime() - bufferMs),
+      new Date(toDate(preview.ends_at).getTime() + bufferMs),
+      studioTz,
+      { live: true, excludeUids: preview.external_event_uid ? [preview.external_event_uid] : [] },
+    );
+  }
   // A request whose hold ran out can still be accepted while its time is free.
   // The check and the claim share the lock new requests take, so a request
   // for the same time made meanwhile cannot win it too.
@@ -728,7 +974,7 @@ async function acceptRequest(id, adminId) {
     if (current && current.email === ERASED_EMAIL) {
       throw new AppError('The client of this request was erased. Decline it to refund the deposit.', 409, 'BOOKING_CLIENT_ERASED');
     }
-    if (current && ['pending', 'expired'].includes(current.status) && await slotTaken(current, trx)) {
+    if (current && ['pending', 'expired'].includes(current.status) && await slotTaken(current, trx, { externalBusy })) {
       throw new AppError('Something else now takes this time. Decline the request, or move the quote to another date after accepting a new one.', 409, 'BOOKING_SLOT_TAKEN');
     }
     return trx('booking_requests').where({ id }).whereIn('status', ['pending', 'expired'])
@@ -776,7 +1022,9 @@ async function acceptRequest(id, adminId) {
         : undefined,
     }, adminId);
     await projectService.assignQuote(project.id, quoteId, { id: adminId });
-    return linkRequest(id, customer, project, quoteId);
+    const linked = await linkRequest(id, customer, project, quoteId);
+    await calendarSync.syncBookingAccepted(linked);
+    return db('booking_requests').where({ id }).first();
   } catch (err) {
     if (quoteId) {
       // The draft quote exists: keep the request accepted and pointing at it
@@ -785,7 +1033,9 @@ async function acceptRequest(id, adminId) {
       logger.warn('Booking request accepted, but the quote could not be linked to its project', {
         requestId: id, quoteId, error: err.message,
       });
-      return linkRequest(id, customer, project, quoteId);
+      const linked = await linkRequest(id, customer, project, quoteId);
+      await calendarSync.syncBookingAccepted(linked);
+      return db('booking_requests').where({ id }).first();
     }
     await db('booking_requests').where({ id }).update({
       status: 'pending', decided_at: null, decided_by: null, updated_at: ts(new Date()),
@@ -817,6 +1067,8 @@ async function declineRequest(id, adminId, reason) {
     await require('./bookingDeposits').refundDeposit(request);
     request = await db('booking_requests').where({ id }).first();
   }
+  await calendarSync.syncBookingRemoved(request);
+  request = await db('booking_requests').where({ id }).first();
   await require('./bookingNotifications').notifyDeclined(request).catch((err) => {
     logger.warn('Could not queue the booking decline mail', { requestId: id, error: err.message });
   });
@@ -863,6 +1115,10 @@ module.exports = {
   REFUNDABLE_DEPOSIT,
   depositReceivedMinor,
   forgetCustomer,
+  afterCustomerErased,
+  syncCalendarEvent,
+  reconcileCalendarEvents,
+  prepareConnectionDelete,
   ERASED_EMAIL,
   withRequestLock,
   slotTaken,

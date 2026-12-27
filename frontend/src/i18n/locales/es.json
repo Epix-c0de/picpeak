@@ -249,7 +249,8 @@
     "largeFileReplaceSkipped": "Reemplazar por nombre no está disponible para archivos que superan el tamaño del lote; súbelo sin reemplazar.",
     "capacity": {
       "paused": "La subida está en pausa por un momento. Inténtalo de nuevo en breve."
-    }
+    },
+    "moreCategories": "También en estas categorías"
   },
   "navigation": {
     "dashboard": "Panel",
@@ -309,6 +310,7 @@
     "passwordHint": "La contraseña la proporcionó el organizador del evento. Contacta con ellos si no la tienes."
   },
   "gallery": {
+    "studioWebsite": "Sitio web del estudio",
     "selfie": {
       "open": "Encontrar mis fotos con un selfie",
       "title": "Encontrar mis fotos",
@@ -691,6 +693,12 @@
       "fileInstead": "Descargar archivo en su lugar",
       "body": "Su descarga está lista. Toque Guardar en Fotos y luego elija Guardar imagen en el menú de compartir.",
       "tooLarge": "Estas fotos son demasiado grandes para guardarlas en Fotos de una vez (más de 30 MB), así que llegan como ZIP. Seleccione menos para guardarlas en Fotos."
+    },
+    "share": {
+      "button": "Compartir",
+      "copyLink": "Copiar enlace",
+      "copied": "Enlace copiado",
+      "email": "Correo"
     }
   },
   "categories": {
@@ -730,8 +738,12 @@
       "sharedHint": "Una categoría compartida: su nombre se cambia en Ajustes. Las traducciones de aquí son solo para esta galería.",
       "defaultHint": "El nombre tal como lo creaste. Las traducciones son solo para esta galería.",
       "saved": "Traducciones del nombre de la categoría guardadas",
-      "saveFailed": "No se pudieron guardar las traducciones del nombre de la categoría"
-    }
+      "saveFailed": "No se pudieron guardar las traducciones del nombre de la categoría",
+      "folderLabel": "Nombre de la carpeta",
+      "folderNames": "Nombres de carpetas en otros idiomas",
+      "editFolder": "Nombre de la carpeta en otros idiomas"
+    },
+    "foldersSeparateHint": "Las carpetas se gestionan en la barra de carpetas de la pestaña Fotos. Las categorías filtran fotos en todas las carpetas."
   },
   "eventCode": {
     "title": "Encuentra tu galería",
@@ -868,7 +880,7 @@
     "categories": "Categorías",
     "eventInformation": "Información del evento",
     "sourceMode": "Modo de origen",
-    "sourceModeManaged": "Gestionado (subir a Epix)",
+    "sourceModeManaged": "Gestionado (subir a PicPeak)",
     "sourceModeReference": "Referenciar carpeta externa",
     "sourceModeHelp": "Usa el modo gestionado para subidas directas o apunta a una carpeta /external-media montada cuando uses almacenamiento local.",
     "externalFolder": "Carpeta externa",
@@ -1236,6 +1248,8 @@
     "neutralPhotoLabelsHelp": "Los invitados ven «Foto 12 de 84» en lugar del nombre de archivo de la cámara en la vista a pantalla completa, en los pies de foto y en el texto para lectores de pantalla. Las descargas conservan sus nombres de archivo y la lista «Copiar nombres de archivo» no se ofrece a los invitados. La vista de administración siempre muestra los nombres de archivo.",
     "walkthroughEnabled": "Mostrar un recorrido en la primera visita",
     "walkthroughEnabledHelp": "Clientes e invitados ven en su primera visita una breve guía de lo que ofrece esta galería. Pueden omitirla y volver a abrirla con el icono de ayuda.",
+    "allowSharing": "Mostrar un botón Compartir en la galería",
+    "allowSharingHelp": "Los visitantes pueden pasar el enlace de invitado de esta galería: copiarlo, enviarlo por correo o con el menú de compartir del teléfono. Quien lo reciba abre la galería como invitado, nunca con el acceso de un cliente (una galería con contraseña la sigue pidiendo).",
     "welcomeEditor": {
       "lineBreaksPreserved": "Los saltos de línea se conservan en los correos",
       "preview": "Vista previa:"
@@ -1463,7 +1477,7 @@
     },
     "updateNotifications": {
       "title": "Notificaciones de actualización",
-      "description": "Recibe notificaciones por correo cuando nuevas versiones de Epix están disponibles.",
+      "description": "Recibe notificaciones por correo cuando nuevas versiones de PicPeak están disponibles.",
       "enableEmails": "Habilitar notificaciones por correo",
       "enableEmailsDesc": "Enviar correo a administradores cuando hay una nueva versión disponible",
       "recipients": "Destinatarios de correo",
@@ -1523,7 +1537,9 @@
       "deliveryDaysHelp": "Si una primera selección empieza sin fecha prometida, la galería completa vence tantos días después de la fecha del evento.",
       "defaultAllowDecisions": "Aprobar / rechazar cada foto",
       "defaultWalkthroughEnabled": "Mostrar un recorrido en la primera visita por defecto",
-      "defaultWalkthroughEnabledHelp": "Las galerías nuevas empiezan con la guía activada. Las galerías existentes mantienen su propia configuración."
+      "defaultWalkthroughEnabledHelp": "Las galerías nuevas empiezan con la guía activada. Las galerías existentes mantienen su propia configuración.",
+      "defaultAllowSharing": "Mostrar un botón Compartir en las galerías nuevas",
+      "defaultAllowSharingHelp": "Las galerías nuevas empiezan con el botón Compartir activado. Las galerías existentes mantienen su propia configuración."
     },
     "imageSecurity": {
       "title": "Proteger Imagen",
@@ -1712,6 +1728,15 @@
         "title": "Etiquetas automáticas",
         "description": "Etiqueta las fotos por escena (ceremonia, tarta, baile, exterior…) para que los invitados puedan filtrar una galería. Se ejecuta en tu propio servidor, en el mismo contenedor de ML opcional que la detección de rostros, con un modelo de etiquetado añadido. Las etiquetas describen escenas, no personas. Permanece desactivado hasta que lo actives también en cada galería.",
         "lockedSingleContainer": "No disponible en la imagen todo en uno. El etiquetado necesita el contenedor de ML independiente."
+      },
+      "separateFolders": {
+        "title": "Carpetas separadas de las categorías",
+        "description": "Las carpetas organizan una galería en un árbol por el que navegan los invitados; las categorías filtran fotos en todas las carpetas. La pestaña Categorías solo muestra categorías de filtro, y las carpetas se crean, renombran, mueven y eliminan en la barra de carpetas de la pestaña Fotos. Desactívelo para recuperar el interruptor que convierte una categoría en carpeta."
+      },
+      "multiCategory": {
+        "title": "Varias categorías por foto",
+        "description": "Una foto puede estar en más de una categoría, por ejemplo Fotos de grupo y Fiesta. Los invitados pueden elegir varios filtros de categoría y ver las fotos que están en todas ellas. Si lo desactiva, cada foto conserva una categoría, la primera; las demás quedan guardadas.",
+        "requires": "Requiere Carpetas separadas de las categorías."
       }
     },
     "downloads": {
@@ -1827,6 +1852,10 @@
     "companyTaglineHelp": "Una breve descripción de tu negocio",
     "supportEmail": "Correo de soporte",
     "supportEmailHelp": "Correo de contacto para soporte a invitados",
+    "websiteUrl": "Sitio web",
+    "websiteUrlHelp": "Tu logotipo y el nombre del estudio en las galerías enlazan aquí (se abre en una pestaña nueva). Déjalo vacío para no enlazar.",
+    "websiteUrlInvalid": "Introduce una dirección completa que empiece por https:// o http://.",
+    "websiteUrlFromProfile": "Tomado de tu perfil de empresa. Guarda para que tus galerías enlacen aquí.",
     "footerText": "Texto del pie",
     "footerTextHelp": "Se muestra al final de las galerías",
     "logo": "Logo",
@@ -2014,8 +2043,8 @@
     "livePreview": "Vista previa en vivo",
     "heroPlaceholderText": "La foto hero de tu evento aparecerá aquí",
     "whiteLabel": "Etiqueta blanca",
-    "hidePoweredBy": "Ocultar la marca \"Powered by Epix\"",
-    "hidePoweredByHelp": "Eliminar la atribución de Epix del pie de las galerías para una experiencia totalmente white-label",
+    "hidePoweredBy": "Ocultar la marca \"Powered by PicPeak\"",
+    "hidePoweredByHelp": "Eliminar la atribución de PicPeak del pie de las galerías para una experiencia totalmente white-label",
     "logoCustomization": "Personalización del logo",
     "changeLogo": "Cambiar logo",
     "logoSizeSmall": "Pequeño (32px)",
@@ -2108,7 +2137,7 @@
       "upToDate": "Estás al día",
       "updateNow": "Actualizar ahora",
       "updateDialog": {
-        "title": "Actualizar Epix",
+        "title": "Actualizar PicPeak",
         "detectedEnv": "Entorno detectado",
         "beforeUpdating": "Antes de actualizar:",
         "updateCommands": "Comandos de actualización:",
@@ -3438,7 +3467,8 @@
     "captureDateOldest": "Fecha de captura (más antigua)",
     "filenameAZ": "Nombre de archivo (A-Z)",
     "filenameZA": "Nombre de archivo (Z-A)",
-    "dateTaken": "Fecha de captura"
+    "dateTaken": "Fecha de captura",
+    "photographersOrder": "Orden del fotógrafo"
   },
   "highlights": {
     "mode": "Destacadas",
@@ -3570,6 +3600,19 @@
       "hiddenUntilApproved": "Oculta para invitados y clientes hasta que se apruebe",
       "skippedOnShow_one": "{{count}} foto espera revisión y sigue oculta hasta que se apruebe",
       "skippedOnShow_other": "{{count}} fotos esperan revisión y siguen ocultas hasta que se aprueben"
+    },
+    "categoriesOfPhoto": "Categorías de esta foto",
+    "moreCategories": "{{count}} categorías más",
+    "categoryMode": {
+      "legend": "Qué hacer",
+      "set": "Reemplazar sus categorías",
+      "add": "Añadir una categoría",
+      "remove": "Quitar una categoría",
+      "addConfirm": "Añadir categoría",
+      "removeConfirm": "Quitar categoría",
+      "added": "{{category}} añadida a {{count}} fotos",
+      "removed": "{{category}} quitada de {{count}} fotos",
+      "title": "Categorías de {{count}} fotos"
     }
   },
   "albumProducts": {
@@ -3843,6 +3886,32 @@
       "area": {
         "agreements": "Acuerdos"
       }
+    }
+  },
+  "contracts": {
+    "blocks": {
+      "systemNames": {
+        "basics_service": "Objeto del contrato (foto/vídeo)",
+        "image_rights_private": "Derechos de imagen — uso privado",
+        "image_rights_commercial": "Derechos de imagen — uso comercial",
+        "model_release_private": "Cesión de derechos de imagen — privado",
+        "model_release_commercial": "Cesión de derechos de imagen — comercial",
+        "model_release_minors": "Fotografía de menores",
+        "dsgvo_data_protection": "Protección de datos (RGPD)",
+        "payment_terms_reference": "Condiciones de pago (referencia)",
+        "cancellation_tiered": "Política de cancelación (escalonada)",
+        "nda_mutual": "Confidencialidad (mutua)",
+        "closing_jurisdiction_ch": "Disposiciones finales (derecho suizo)",
+        "closing_jurisdiction_de": "Disposiciones finales (derecho alemán)"
+      }
+    }
+  },
+  "transfers": {
+    "upload": {
+      "chooseFromGallery": "Elegir de la galería",
+      "takePhoto": "Tomar una foto",
+      "browseFiles": "Explorar archivos",
+      "pickerGroup": "Elegir origen de subida"
     }
   }
 }

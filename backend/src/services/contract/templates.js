@@ -79,6 +79,7 @@ function loadItems(versionId, conn = db) {
       'blk.body_text_pt as block_body_text_pt',
       'blk.body_text_nl as block_body_text_nl',
       'blk.body_text_fr as block_body_text_fr',
+      'blk.body_text_pl as block_body_text_pl',
     );
 }
 
@@ -93,6 +94,7 @@ function itemToApi(row) {
     block: isBlock ? {
       slug: row.block_slug || null,
       name: row.block_name || null,
+      isSystem: truthy(row.block_is_system),
       isActive: truthy(row.block_is_active),
       bodies: content.blockBodies(row, 'block_'),
     } : null,

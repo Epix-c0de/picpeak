@@ -5,7 +5,7 @@ const fs = require('fs').promises;
 const { db, logActivity } = require('../database/db');
 const { livePhotos } = require('../utils/photoVisibility');
 const { adminAuth } = require('../middleware/auth');
-const { requirePermission } = require('../middleware/permissions');
+const { requirePermission, userHasAnyPermission } = require('../middleware/permissions');
 const { ensureThumbnail } = require('../services/imageProcessor');
 const { isVideoMimeType } = require('../services/videoProcessor');
 const { acceptedUpload, capabilityEvidence } = require('../usage/capabilityEvidence');
@@ -38,6 +38,8 @@ const { adminThumbnailUrl, adminThumbnailVersion } = require('../utils/adminThum
 const { focalPointOf, normalizeFocalPoint } = require('../utils/focalPoint');
 const { IS_VIDEO_SQL, IS_PHOTO_SQL } = require('../utils/mediaTypeSql');
 const { captureDateOrderSql, captureNameTieBreakSql } = require('../utils/captureDateSql');
+const photoOrder = require('../services/photoOrderService');
+const { orderByPhotographer } = photoOrder;
 const { toIso, photoWallClock } = require('../utils/dateNormalize');
 const { parseStoredExif } = require('../services/photoExif');
 const { originalNeedsPreview } = require('../utils/rawFormats');
@@ -51,6 +53,7 @@ const { requireEventOwnership, canAccessEvent } = require('../middleware/ownersh
 const { mayReviewUploads, adminUploadColumns, moderatePhotos, moderationCounts, MODERATION_STATUSES, MAX_MODERATION_IDS } = require('../services/uploadReviewService');
 const { getStorage } = require('../services/storage');
 const photoTrash = require('../services/photoTrash');
+const extraCategories = require('../services/photoExtraCategories');
 const { pipeStreamToResponse, answerVanished } = require('../utils/streamResponse');
 const { errorResponse } = require('../utils/routeHelpers');
 const { withPublicUpload } = require('../middleware/publicUploadStream');
@@ -67,14 +70,15 @@ const isVideoRow = (photo) => photo.media_type === 'video'
 // The acting admin, for logActivity and the photo trash.
 const adminActor = (req) => ({ type: 'admin', id: req.admin.id, name: req.admin.username });
 
-// Filename order for the photo list: digit runs compare as numbers.
-const NATURAL_NAME_ORDER = new Intl.Collator('en', { numeric: true });
+// Filename order for the photo list: name before extension, digit runs as
+// numbers (utils/filenameOrder).
+const { compareFilenames } = require('../utils/filenameOrder');
 
 // Category ids are resolved within one event's scope (#500 / #525); shared
 // with the gallery upload route.
-const { outOfScopeCategoryError, resolveCategoryAssignment } = require('../utils/categoryScope');
+const { outOfScopeCategoryError, resolveCategoryAssignment, resolveCategoryIds } = require('../utils/categoryScope');
 const { parseBooleanInput } = require('../utils/parsers');
-const { resolveUploadPlacement, placementColumns, afterUploadPlacement } = require('../services/uploadPlacement');
+const { resolveUploadPlacement, placementColumns, writeUploadExtras, afterUploadPlacement } = require('../services/uploadPlacement');
 
 /** `folder_id` from a request as a photo column: a folder of this event, or null for the root. */
 async function folderIdUpdate(eventId, raw) {
@@ -130,6 +134,12 @@ async function categoryAssignmentUpdate(eventId, categoryId) {
 function isCollageCategory(category) {
   return Boolean(category) && (category.slug === 'collage' || category.slug === 'collages');
 }
+
+/**
+ * Several categories for one photo (issue 2742, multiCategory): shared with
+ * the uploads (categoryScope.resolveCategoryIds).
+ */
+const categoryIdsUpdate = resolveCategoryIds;
 
 function changesDownloadBundle(updateData) {
   return updateData.visibility !== undefined
@@ -401,13 +411,6 @@ async function handleAdminPhotoUpload(req, res) {
       return res.status(400).json({ error: 'No files uploaded' });
     }
     
-    // Parse category_id to number if provided (handle string values like 'individual', 'collage')
-    // Same 0-is-not-a-category rule as the PATCH route below: '0' is truthy, so
-    // it parsed to 0 and the scope-validation guard (`if (parsedCategoryId && ...)`)
-    // then skipped on the falsy 0 and let it into the insert unvalidated.
-    const rawParsed = category_id ? parseInt(category_id, 10) : NaN;
-    const parsedCategoryId = rawParsed > 0 ? rawParsed : null;
-
     // Determine photo type and category name
     let photoType = 'individual'; // default
     let categoryName = 'individual';
@@ -420,11 +423,16 @@ async function handleAdminPhotoUpload(req, res) {
     // with 400; mirror that here so admin and v1 stay consistent.
     // Folder, folder request and first-look flag of this batch (issues 1786,
     // 1562); also maps a folder sent as category_id onto folder_id.
-    const { placement, category: resolvedCategory, error: placementError } = await resolveUploadPlacement(event.id, req.body);
+    // Several categories (issue 2742): category_ids, its first the primary.
+    // A category_id of 0 or junk resolves to no category (positiveInt), as
+    // before: '0' must not reach the insert unvalidated.
+    const {
+      placement, category: resolvedCategory, error: placementError, status: placementStatus,
+    } = await resolveUploadPlacement(event.id, req.body);
     if (placementError) {
-      return res.status(400).json(placementError);
+      return res.status(placementStatus || 400).json(placementError);
     }
-    if (parsedCategoryId) {
+    if (resolvedCategory) {
       const category = resolvedCategory;
       categoryName = category.slug || category.name.toLowerCase().replace(/\s+/g, '_');
       // Use category slug for type determination
@@ -614,7 +622,10 @@ async function handleAdminPhotoUpload(req, res) {
         const photoId = await uploadQuota.commitObject(object, 'photo', async conn => {
           const inserted = await insertPhotoWithinCap(photoData, photoCapOf(event), conn);
           if (!inserted) throw new Error('Photo cap reached');
-          return inserted[0]?.id || inserted[0];
+          const id = inserted[0]?.id || inserted[0];
+          // In the row's transaction (issue 2742).
+          await writeUploadExtras(conn, { id, event_id: photoData.event_id }, placement.extra_category_ids);
+          return id;
         });
 
         acceptedUpload(res, { video: isVideo, raw: isRawUploadFilename(file.originalname), s3: process.env.STORAGE_BACKEND === 's3' });
@@ -624,6 +635,7 @@ async function handleAdminPhotoUpload(req, res) {
           filename: newFilename,
           size: tempStats.size,
           category_id: placement.category_id,
+          category_ids: placement.category_id ? [placement.category_id, ...placement.extra_category_ids] : [],
           folder_id: placement.folder_id,
           media_type: isVideo ? 'video' : 'image',
         });
@@ -1085,16 +1097,36 @@ router.patch('/:eventId/photos/:photoId', adminAuth, requirePermission('photos.e
       }
     }
 
-    if (category_id === undefined && Object.prototype.hasOwnProperty.call(req.body, 'folder_id')) {
-      // A folder move alone (issue 1786) leaves the filter category alone.
+    // Several categories at once (issue 2742): `category_ids` replaces them
+    // all, the first becoming the primary. Without multiCategory a photo
+    // holds one category: a longer list is refused, and one id (or none)
+    // sets the primary only, leaving the stored extras alone as a single
+    // category_id does.
+    const multiCategory = await extraCategories.isMultiCategoryEnabled();
+    const has = (key) => Object.prototype.hasOwnProperty.call(req.body, key);
+    let categoryIds = null;
+    if (has('category_ids')) {
+      const parsed = await categoryIdsUpdate(parseInt(eventId, 10), req.body.category_ids);
+      if (parsed.errorBody) return res.status(400).json(parsed.errorBody);
+      if (!multiCategory && parsed.ids.length > 1) {
+        return res.status(409).json({ error: 'Several categories per photo are turned off', code: 'MULTI_CATEGORY_DISABLED' });
+      }
+      if (multiCategory) categoryIds = parsed.ids;
+      updateData.category_id = parsed.ids[0] ?? null;
+    } else if (category_id === undefined && (has('folder_id') || has('photo_price') || has('visibility'))) {
+      // A folder move, a price or a visibility change alone (issue 1786,
+      // photo sales) leaves the category alone. Reading the missing field as
+      // "clear" wiped the category of every photo given a price.
     } else if (category_id === undefined) {
-      // No category sent: PATCH clears it (bulk-update leaves it).
+      // No category sent and nothing else: PATCH clears it (bulk-update leaves it).
       updateData.category_id = null;
     } else {
       const assignment = await categoryAssignmentUpdate(parseInt(eventId, 10), category_id);
       if (assignment.errorBody) return res.status(400).json(assignment.errorBody);
       Object.assign(updateData, assignment.patch);
     }
+    const categoryChanged = Object.prototype.hasOwnProperty.call(updateData, 'category_id')
+      || Object.prototype.hasOwnProperty.call(updateData, 'type');
 
     // Folder (issue 1786): null/0 = gallery root.
     if (Object.prototype.hasOwnProperty.call(req.body, 'folder_id')) {
@@ -1107,13 +1139,27 @@ router.patch('/:eventId/photos/:photoId', adminAuth, requirePermission('photos.e
     // A human just set (or cleared) this category, so it is no longer an
     // automatic assignment (#1074 phase 3). Without resetting the flag,
     // "undo automatic categories" would later wipe the photographer's own
-    // choice — exactly the guarantee the rule engine advertises.
-    updateData.auto_categorized = false;
+    // choice — exactly the guarantee the rule engine advertises. Only when
+    // the category changes: a price or visibility edit is no such choice.
+    if (categoryChanged) updateData.auto_categorized = false;
 
-    // Update photo
-    await livePhotos(db)
-      .where({ id: photoId, event_id: eventId })
-      .update(updateData);
+    // Update photo. Setting the category sets the whole list: one category
+    // (category_id) drops the extra ones, category_ids writes them. The
+    // extras follow only if the photo is still live: one trashed meanwhile
+    // is left alone (codex review).
+    const updated = await db.transaction(async (trx) => {
+      const live = Object.keys(updateData).length > 0
+        ? await livePhotos(trx).where({ id: photoId, event_id: eventId }).update(updateData)
+        : (await livePhotos(trx).where({ id: photoId, event_id: eventId }).first('id') ? 1 : 0);
+      if (!live) return false;
+      if (categoryIds) {
+        await extraCategories.setExtras(trx, photo, categoryIds.slice(1));
+      } else if (multiCategory && Object.prototype.hasOwnProperty.call(updateData, 'category_id')) {
+        await extraCategories.clearExtras(trx, [photo.id]);
+      }
+      return true;
+    });
+    if (!updated) return res.status(404).json({ error: 'Photo not found' });
 
     // A visibility or category change alters which photos belong in the
     // guest download bundle — drop the cached ZIP so it rebuilds fresh,
@@ -1127,6 +1173,10 @@ router.patch('/:eventId/photos/:photoId', adminAuth, requirePermission('photos.e
     const updatedPhoto = await livePhotos(db)
       .where({ id: photoId, event_id: eventId })
       .first();
+    if (updatedPhoto) {
+      const extras = multiCategory ? (await extraCategories.extrasByPhoto([updatedPhoto.id])).get(Number(updatedPhoto.id)) : [];
+      updatedPhoto.category_ids = extraCategories.effectiveIds(updatedPhoto.category_id, extras);
+    }
 
     res.json({
       message: 'Photo updated successfully',
@@ -1254,6 +1304,24 @@ router.post('/:eventId/photos/bulk-update', adminAuth, requirePermission('photos
       updateData.pending_folder_request_id = null;
     }
 
+    // Add one category to every photo, or take one off, keeping their others
+    // (issue 2742). Only with several categories per photo; setting
+    // category_id instead replaces them all.
+    const multiCategory = await extraCategories.isMultiCategoryEnabled();
+    let categoryOp = null;
+    for (const [key, op] of [['add_category_id', 'add'], ['remove_category_id', 'remove']]) {
+      if (updates[key] === undefined) continue;
+      if (!multiCategory) {
+        return res.status(409).json({ error: 'Several categories per photo are turned off', code: 'MULTI_CATEGORY_DISABLED' });
+      }
+      if (categoryOp || updates.category_id !== undefined) {
+        return res.status(400).json({ error: 'Send one of category_id, add_category_id or remove_category_id' });
+      }
+      const parsed = await categoryIdsUpdate(parseInt(eventId, 10), [updates[key]]);
+      if (parsed.errorBody) return res.status(400).json(parsed.errorBody);
+      categoryOp = { op, categoryId: parsed.ids[0] };
+    }
+
     // Credit (#1561): correct or clear a name on many photos at once — the
     // joke name a guest used on 40 uploads is the case this exists for.
     if (Object.prototype.hasOwnProperty.call(updates, 'credit_name')) {
@@ -1264,7 +1332,7 @@ router.post('/:eventId/photos/bulk-update', adminAuth, requirePermission('photos
       Object.assign(updateData, creditFields);
     }
 
-    if (Object.keys(updateData).length === 0) {
+    if (Object.keys(updateData).length === 0 && !categoryOp) {
       return res.status(400).json({ error: 'No updates provided' });
     }
 
@@ -1273,11 +1341,41 @@ router.post('/:eventId/photos/bulk-update', adminAuth, requirePermission('photos
     // the caller rather than failing the whole selection.
     const { visibility: visibilityUpdate, ...otherUpdates } = updateData;
     let skippedUnderReview = 0;
-    if (Object.keys(otherUpdates).length > 0) {
-      await livePhotos(db)
-        .whereIn('id', photoIds)
-        .where('event_id', eventId)
-        .update(otherUpdates);
+    if (Object.keys(otherUpdates).length > 0 || categoryOp) {
+      await db.transaction(async (trx) => {
+        if (Object.keys(otherUpdates).length > 0) {
+          await livePhotos(trx)
+            .whereIn('id', photoIds)
+            .where('event_id', eventId)
+            .update(otherUpdates);
+        }
+        if (categoryOp) {
+          // Locked on PostgreSQL (codex review): two bulk changes to the same
+          // photos would otherwise both read the old primary and the second
+          // would overwrite the first.
+          const query = livePhotos(trx)
+            .whereIn('id', photoIds)
+            .where('event_id', eventId)
+            .select('id', 'event_id', 'category_id');
+          if (trx.client.config.client === 'pg') query.forUpdate();
+          const rows = await query;
+          const apply = categoryOp.op === 'add' ? extraCategories.addCategory : extraCategories.removeCategory;
+          const result = await apply(trx, rows, categoryOp.categoryId);
+          // No longer automatic, but only where the primary category changed
+          // to a manual one: an extra added or taken off leaves the primary,
+          // and with it the automatic assignment "undo automatic categories"
+          // relies on, alone (codex review).
+          const changed = [...result.primaryChanged];
+          for (let i = 0; i < changed.length; i += 500) {
+            await trx('photos').whereIn('id', changed.slice(i, i + 500)).update({ auto_categorized: false });
+          }
+        } else if (multiCategory && Object.prototype.hasOwnProperty.call(otherUpdates, 'category_id')) {
+          // Only the photos still live: one trashed meanwhile kept its
+          // primary above, and keeps its extras too (codex review).
+          const live = await livePhotos(trx).whereIn('id', photoIds).where('event_id', eventId).pluck('id');
+          await extraCategories.clearExtras(trx, live);
+        }
+      });
     }
     if (visibilityUpdate !== undefined) {
       // Counted, not derived from the update's row count: PostgreSQL leaves an
@@ -1296,14 +1394,67 @@ router.post('/:eventId/photos/bulk-update', adminAuth, requirePermission('photos
     }
 
     // Visibility/category changes alter the guest download bundle — drop the
-    // cached ZIP so it rebuilds fresh (codex review).
-    if (changesDownloadBundle(updateData)) {
+    // cached ZIP so it rebuilds fresh (codex review). Adding or removing a
+    // category can move a photo's primary one, which the bundles follow.
+    if (changesDownloadBundle(updateData) || categoryOp) {
       downloadZipService.invalidate(parseInt(eventId, 10));
     }
 
     res.json({ message: `${photoIds.length} photos updated successfully`, skipped_under_review: skippedUnderReview });
   } catch (error) {
     errorResponse(res, error, 500, 'Failed to update photos');
+  }
+});
+
+// Arrange photos: the photographer's own order for some or all of a
+// gallery's photos (migration 406). The ids keep the slots they already hold,
+// refilled in the given order, so arranging one category or folder moves no
+// photo outside it (services/photoOrderService.js; a photo in two categories
+// moves in both). With makeDefault (events.edit) the gallery also defaults to
+// "Photographer's order"; otherwise its default sort is left alone. Download archives are not invalidated: their
+// entries do not depend on the order.
+router.put('/:eventId/photos/order', adminAuth, requirePermission('photos.edit'), requireEventOwnership, async (req, res) => {
+  const eventId = parseInt(req.params.eventId, 10);
+  const { photoIds, makeDefault = false } = req.body || {};
+  if (!Array.isArray(photoIds) || photoIds.length === 0 || photoIds.length > photoOrder.MAX_ORDER_IDS
+      || !photoIds.every((id) => Number.isInteger(id) && id > 0)) {
+    return res.status(400).json({ error: `photoIds must be a list of 1 to ${photoOrder.MAX_ORDER_IDS} photo ids` });
+  }
+  if (typeof makeDefault !== 'boolean') {
+    return res.status(400).json({ error: 'makeDefault must be true or false' });
+  }
+  try {
+    // The default sort is an event setting: changing it takes events.edit,
+    // like the event form, on top of photos.edit for the order itself.
+    if (makeDefault && !(await userHasAnyPermission(req.admin.id, ['events.edit']))) {
+      return res.status(403).json({ error: 'Changing the default sort needs events.edit', code: 'FORBIDDEN' });
+    }
+    const result = await photoOrder.saveOrder(eventId, photoIds, { makeDefault });
+    const event = await db('events').where({ id: eventId }).first('event_name');
+    const actor = adminActor(req);
+    await logActivity('photos_reordered',
+      { count: photoIds.length, updated: result.updated, eventName: event?.event_name },
+      eventId, actor);
+    if (result.defaultChangedFrom) {
+      await logActivity('event_updated',
+        {
+          changes: ['default_photo_sort'],
+          from: result.defaultChangedFrom,
+          to: photoOrder.CUSTOM_DEFAULT,
+          eventName: event?.event_name,
+        },
+        eventId, actor);
+    }
+    const { defaultChangedFrom, ...body } = result;
+    res.json({ message: 'Photo order saved', ...body, defaultChanged: Boolean(defaultChangedFrom) });
+  } catch (error) {
+    if (error instanceof photoOrder.PhotoOrderError) {
+      return res.status(400).json({
+        error: error.message,
+        ...(error.code ? { code: error.code, photoIds: error.photoIds } : {}),
+      });
+    }
+    errorResponse(res, error, 500, 'Failed to save photo order');
   }
 });
 
@@ -2002,7 +2153,12 @@ router.get('/:eventId/photos', adminAuth, requirePermission('photos.view'), requ
         // Numeric category ID from photo_categories table
         const numericCategoryId = parseInt(category_id, 10);
         if (!isNaN(numericCategoryId)) {
-          query = query.where({ 'photos.category_id': numericCategoryId });
+          // Primary or extra (issue 2742) while several categories are on.
+          if (await extraCategories.isMultiCategoryEnabled()) {
+            query = extraCategories.whereInCategory(query, numericCategoryId);
+          } else {
+            query = query.where({ 'photos.category_id': numericCategoryId });
+          }
         }
       }
     }
@@ -2108,10 +2264,14 @@ router.get('/:eventId/photos', adminAuth, requirePermission('photos.view'), requ
       query = query.orderByRaw(`COALESCE(photos.favorite_count, 0) ${order}`);
     } else if (sort === 'downloads') {
       query = query.orderByRaw(`COALESCE(photos.download_count, 0) ${order}`);
+    } else if (sort === 'custom') {
+      // The photographer's order (migration 406), the gallery's rule: one
+      // direction, its own photos.id tiebreak.
+      query = orderByPhotographer(query);
     } else if (sort !== 'name') {
       query = query.orderBy('photos.uploaded_at', order);
     }
-    const photos = await query.orderBy('photos.id', order);
+    const photos = sort === 'custom' ? await query : await query.orderBy('photos.id', order);
 
     // By name means natural order (issue 1739): IMG_2 before IMG_10, the way
     // a file manager lists them. ORDER BY filename compares character by
@@ -2125,7 +2285,7 @@ router.get('/:eventId/photos', adminAuth, requirePermission('photos.view'), requ
       const displayNameOf = (p) => p.original_filename || p.filename || '';
       const direction = order === 'asc' ? 1 : -1;
       photos.sort((a, b) => direction
-        * (NATURAL_NAME_ORDER.compare(displayNameOf(a), displayNameOf(b)) || a.id - b.id));
+        * (compareFilenames(displayNameOf(a), displayNameOf(b)) || a.id - b.id));
     }
     
     // Get comment counts separately
@@ -2163,6 +2323,10 @@ router.get('/:eventId/photos', adminAuth, requirePermission('photos.view'), requ
     // reads nothing more.
     const shownRows = new Map(await Promise.all(photos.map(async (p) => [p.id, await photoEdits.renditionView(p)])));
     // What only the photo editor reads goes out only while it is switched on (editorOn, above).
+    // Every category of each photo, primary first (issue 2742).
+    const extrasOf = (await extraCategories.isMultiCategoryEnabled())
+      ? await extraCategories.extrasByPhoto(photos.map((p) => p.id))
+      : new Map();
     
     res.json({
       photos: photos.map(photo => ({
@@ -2211,6 +2375,7 @@ router.get('/:eventId/photos', adminAuth, requirePermission('photos.view'), requ
         // the default label from category_slug and the media type.
         category_name: photo.pc_name || null,
         category_slug: photo.pc_slug || photo.type,
+        category_ids: extraCategories.effectiveIds(photo.category_id, extrasOf.get(Number(photo.id))),
         // Folder (issue 1786) and first-look flag (issue 1562).
         folder_id: photo.folder_id || null,
         pending_folder_request_id: photo.pending_folder_request_id || null,
@@ -2255,6 +2420,8 @@ router.get('/:eventId/photos', adminAuth, requirePermission('photos.view'), requ
         duration: photo.duration || null,
         size: photo.size_bytes == null ? null : Number(photo.size_bytes),
         uploaded_at: photo.uploaded_at,
+        // The photographer's order (migration 406); null: not arranged.
+        sort_order: photo.sort_order ?? null,
         // The camera clock, zone-less, for the list's Captured column
         // (issue 1739). Formatted here, in the zone exifr read the EXIF time
         // in, so the browser shows it without shifting it to its own zone.
@@ -2655,10 +2822,10 @@ router.post('/:eventId/chunked-upload/:uploadId/complete', adminAuth, requirePer
     if (!event) {
       return res.status(404).json({ error: 'Event not found' });
     }
-    const { placement, category: resolvedCategory, error: placementError } = await resolveUploadPlacement(event.id, req.body);
+    const { placement, category: resolvedCategory, error: placementError, status: placementStatus } = await resolveUploadPlacement(event.id, req.body);
     if (placementError) {
       await chunkedUpload.abortUpload(uploadId, { owner: uploadOwner(req) }).catch(() => {});
-      return res.status(400).json(placementError);
+      return res.status(placementStatus || 400).json(placementError);
     }
     const detectDuplicates = detect_duplicates === true || detect_duplicates === 'true';
     const photoCap = photoCapOf(event);
@@ -2747,7 +2914,9 @@ router.post('/:eventId/chunked-upload/:uploadId/complete', adminAuth, requirePer
       isCollageCategory(resolvedCategory) || category_id === 'collage' ? 'collage' : null,
       // Same uploader + review columns as the batch route (issue 743).
       { ...placementColumns(placement), ...(await adminUploadColumns(req.admin, event)) },
-      mergedFile.uploadReservation
+      mergedFile.uploadReservation,
+      // Several categories (issue 2742), written with the row.
+      { extraCategoryIds: placement.extra_category_ids }
     );
     await afterUploadPlacement(mergedFile.eventId, placement, uploadedPhotos.length,
       adminActor(req));

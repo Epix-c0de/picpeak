@@ -1,11 +1,5 @@
 FROM node:22-alpine AS builder
 
-# Add build arguments
-ARG CACHEBUST=1
-ARG BUILD_DATE
-ARG VCS_REF
-ARG VERSION
-
 # Add labels for GitHub Container Registry
 LABEL org.opencontainers.image.source="https://github.com/PicPeak/picpeak"
 LABEL org.opencontainers.image.description="PicPeak Backend Service"
@@ -22,6 +16,14 @@ RUN npm ci --omit=dev
 # Copy application files
 COPY . .
 RUN apk add --no-cache --virtual .media-build build-base linux-headers && npm run build:native
+
+# Declared after `npm ci` and `build:native` so changing metadata/cache-bust
+# build args passed by `_docker-image-build.yml` does not invalidate either
+# cached builder layer. (`CACHEBUST` is redeclared in the production stage.)
+ARG CACHEBUST=1
+ARG BUILD_DATE
+ARG VCS_REF
+ARG VERSION
 
 # Production stage
 FROM node:22-alpine
@@ -66,7 +68,7 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # `ffprobe` built natively against musl libc — the npm
 # `@ffmpeg-installer/ffmpeg` binary is glibc-built and (a) doesn't reliably
 # run on Alpine and (b) only includes ffmpeg, not ffprobe (which the video
-# pipeline calls via fluent-ffmpeg.ffprobe()).
+# pipeline invokes directly via mediaProcessService.probeVideo()).
 # fontconfig is required so `sharp` (librsvg) can rasterise SVG logos that
 # contain live <text> for the CRM PDFs. Without any font installed, librsvg
 # renders text as tofu boxes (□) while the vector artwork still draws — i.e.

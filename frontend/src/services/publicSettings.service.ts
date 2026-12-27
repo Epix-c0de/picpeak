@@ -43,6 +43,8 @@ export interface PublicSettings {
    */
   branding_login_logo_frame_enabled?: boolean;
   branding_login_logo_size?: 'small' | 'medium' | 'large' | 'xlarge';
+  // Studio website the gallery's logo and name link to. Empty = no link.
+  branding_website_url?: string;
   // Footer overhaul (#441 + #440). Empty strings mean "hide".
   branding_facebook_url?: string;
   branding_instagram_url?: string;
@@ -116,6 +118,7 @@ export interface PublicSettings {
   event_default_keybind_mode?: 'colors' | 'lightroom';
   // Download limit default (issue 1560). null = unlimited.
   event_default_download_limit?: number | null;
+  event_default_photo_sort?: string;
   gallery_show_filter_bar?: boolean;
   // Maximum lightbox zoom in percent of the original's pixels (issue 2281), 100–1000.
   gallery_lightbox_max_zoom_percent?: number;

@@ -19,8 +19,8 @@ const path = require('path');
 const request = require('supertest');
 const express = require('express');
 const cookieParser = require('cookie-parser');
-const jwt = require('jsonwebtoken');
 const { bootCrmDb, seedMinimal, assignAdminRole, mintAdminToken } = require('./helpers/crmDb');
+const { idOf, seedEvent, bearerHeader, signGalleryToken } = require('../helpers/testFixtures');
 
 const storageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chapter-markers-'));
 process.env.STORAGE_PATH = storageDir;
@@ -30,22 +30,21 @@ jest.setTimeout(120000);
 describe('category chapter markers (issue 2548)', () => {
   let db; let cleanup; let app; let adminId; let adminToken; let counter = 0;
 
-  const admin = (req) => req.set('Authorization', `Bearer ${adminToken}`);
-  const idOf = (r) => Number(r[0]?.id ?? r[0]);
+  const admin = (req) => req.set(bearerHeader(adminToken));
 
   async function makeEvent(overrides = {}) {
     counter += 1;
     const slug = `chapters-${counter}`;
-    const id = idOf(await db('events').insert({
-      slug, event_type: 'wedding', event_name: `Chapters ${counter}`, event_date: '2026-08-01',
-      host_email: 'h@example.com', admin_email: 'a@example.com', password_hash: 'x',
-      share_link: `/gallery/${slug}/share`, share_token: `chapters-share-${counter}`,
-      expires_at: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
-      is_active: 1, is_archived: 0, is_draft: 0, created_by: adminId, created_at: new Date().toISOString(),
+    const id = await seedEvent(db, {
+      slug,
+      event_name: `Chapters ${counter}`,
+      host_email: 'h@example.com',
+      admin_email: 'a@example.com',
+      share_token: `chapters-share-${counter}`,
+      created_by: adminId,
       ...overrides,
-    }).returning('id'));
-    const token = jwt.sign({ eventId: id, eventSlug: slug, type: 'gallery' }, process.env.JWT_SECRET,
-      { expiresIn: '1h', issuer: 'picpeak-auth' });
+    });
+    const token = signGalleryToken(id, slug);
     return { id, slug, token };
   }
 
@@ -230,6 +229,39 @@ describe('category chapter markers (issue 2548)', () => {
     await addPhoto(event.id, cat, 'shown.jpg', at(12));
     const list = (await admin(request(app).get(`/api/admin/categories/event/${event.id}`)).expect(200)).body;
     expect(list.find((c) => c.id === cat).chapter_time_suggestion).toBe('12:00');
+  });
+
+  // Several categories per photo (issue 2742): a photo carrying the category
+  // as an extra counts for its earliest capture too, while the flag is on.
+  it('suggests from photos that carry the category as an extra, only while several are on', async () => {
+    const setFlag = async (value) => {
+      await db('feature_flags').where({ key: 'multiCategory' }).update({ value });
+      require('../../src/middleware/requireFeatureFlag').invalidateFeatureFlagCache();
+    };
+    const event = await makeEvent();
+    const ceremony = await makeCategory('Ceremony', event.id);
+    const party = await makeCategory('Party', event.id);
+    const at = (h, m = 0) => new Date(2026, 7, 1, h, m).toISOString();
+    await addPhoto(event.id, ceremony, 'ceremony.jpg', at(14));
+    await addPhoto(event.id, party, 'early-party.jpg', at(11, 30));
+    // Hidden: carries the category as an extra, but a guest does not see it.
+    await addPhoto(event.id, party, 'hidden-party.jpg', at(9), { visibility: 'hidden' });
+    const idOfFile = async (filename) => (await db('photos').where({ event_id: event.id, filename }).first('id')).id;
+    await db('photo_extra_categories').insert([
+      { photo_id: await idOfFile('early-party.jpg'), category_id: ceremony, event_id: event.id },
+      { photo_id: await idOfFile('hidden-party.jpg'), category_id: ceremony, event_id: event.id },
+    ]);
+    const suggestion = async (id) => (await admin(request(app).get(`/api/admin/categories/event/${event.id}`))
+      .expect(200)).body.find((c) => c.id === id).chapter_time_suggestion;
+    try {
+      await setFlag(true);
+      expect(await suggestion(ceremony)).toBe('11:30');
+      expect(await suggestion(party)).toBe('11:30');
+      await setFlag(false);
+      expect(await suggestion(ceremony)).toBe('14:00');
+    } finally {
+      await setFlag(true);
+    }
   });
 
   describe('deleting leaves no chapter rows behind (SQLite FK cascades are inert)', () => {

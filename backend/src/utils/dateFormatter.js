@@ -1,6 +1,6 @@
 const { db } = require('../database/db');
 const logger = require('./logger');
-const { isUnitedStates, isUnitedKingdom } = require('./postalAddress');
+const { isUnitedStates, isUnitedKingdom, isIreland } = require('./postalAddress');
 const { parseCalendarDate } = require('./dateNormalize');
 
 // Default date format settings
@@ -9,7 +9,7 @@ const DEFAULT_FORMAT = {
   locale: 'en-GB'
 };
 
-const LANGUAGE_LOCALES = { es: 'es-ES', fr: 'fr-FR', nl: 'nl-NL', ru: 'ru-RU', sl: 'sl-SI' };
+const LANGUAGE_LOCALES = { es: 'es-ES', fr: 'fr-FR', nl: 'nl-NL', pl: 'pl-PL', ru: 'ru-RU', sl: 'sl-SI' };
 
 // Format date based on system settings. `monthNames: true` names the month
 // of a long date in every app language, not only de and pt (the link preview,
@@ -115,7 +115,7 @@ function formatShortDate(value, issuerCountryCode = null) {
   const dd = String(d.getDate()).padStart(2, '0');
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   if (isUnitedStates(issuerCountryCode)) return `${mm}/${dd}/${d.getFullYear()}`;
-  if (isUnitedKingdom(issuerCountryCode)) return `${dd}/${mm}/${d.getFullYear()}`;
+  if (isUnitedKingdom(issuerCountryCode) || isIreland(issuerCountryCode)) return `${dd}/${mm}/${d.getFullYear()}`;
   return `${dd}.${mm}.${d.getFullYear()}`;
 }
 

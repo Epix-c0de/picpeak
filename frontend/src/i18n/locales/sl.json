@@ -31,25 +31,28 @@
     }
   },
   "productUsagePrompt": {
-    "title": "Pomagajte oblikovati Epix?",
-    "intro": "Pomagajte oblikovati Epix z neobveznimi poročili o uporabi izdelka. Pred odločitvijo preglejte psevdonimizirane podatke, kdo jih lahko vidi in kam se pošiljajo."
+    "title": "Pomagajte oblikovati PicPeak?",
+    "intro": "Pomagajte oblikovati PicPeak z neobveznimi poročili o uporabi izdelka. Pred odločitvijo preglejte psevdonimizirane podatke, kdo jih lahko vidi in kam se pošiljajo.",
+    "upgradeTitle": "Želite pregledati razširjeno poročilo o uporabi?",
+    "upgradeIntro": "Ta namestitev že deli podatke o uporabi izdelka po prejšnji različici. usage.v7 dodaja natančne seštevke namestitve in seštevke dejavnosti za 30 dni. Vaše trenutno sodelovanje se nadaljuje nespremenjeno, razen če soglašate.",
+    "later": "Ne zdaj"
   },
   "productUsage": {
-    "fields": "Poročila usage.v6 vsebujejo prstni odtis namestitve, različico Epix, datum poročila po UTC in čas izdelave, metapodatke sheme/podpisovanja, nadzorovane postavitve galerij, 87 nespremenljivih signalov zmožnosti (64 parov nastavljeno/uporabljeno in 23 logičnih vrednosti samo za konfiguracijo) ter dve skupni vrednosti namestitve: shranjene galerije in zapise fotografij brez videov. Vključeni so osnutki in arhivirane galerije ter njihovi ohranjeni zapisi fotografij. Spodnji katalog opredeljuje vsako polje. Število dejanj in opazovanja obiskovalcev se ne zbirajo.",
-    "catalogTitle": "Celoten katalog: 87 signalov zmožnosti in 2 skupni vrednosti inventarja (usage.v6)",
-    "catalogExplanation": "Nastavljeno opisuje trenutno tehnično razpoložljivost ali konfiguracijo. Vgrajeno pomeni, da je funkcija na voljo, ne da je bila uporabljena. Uporabljeno je ena logična vrednost za celotno namestitev od soglasja k shemi poročanja; sprejeta opravila pomenijo začeta, ne nujno dokončana. Zmožnosti samo za konfiguracijo nimajo podatka o uporabi. Inventar vsebuje samo trenutno skupno število zapisov galerij/fotografij, brez razčlenitve po galerijah. V označevalnikih uporabe se ne hranijo izvajalec, identifikator entitete, čas dejanja ali pogostost.",
+    "fields": "Poročila usage.v7 vsebujejo prstni odtis namestitve, različico PicPeak, datum poročila po UTC in čas nastanka, metapodatke sheme/podpisa, nadzorovane postavitve galerij in 119 fiksnih signalov zmožnosti (78 parov konfiguracija/uporaba, vsak z bitom za zadnjih 30 dni, in 41 logičnih vrednosti samo za konfiguracijo). Vsebujejo tudi natančne seštevke za celotno namestitev: shranjene galerije, zapise fotografij in videe, aktivne stranke, projekte, galerije z izklopljenimi ali omejenimi prenosi ter strani in menijske vnose spletnega mesta; seštevke za 30 dni za prenose posameznih datotek in prenose ZIP gostov, prijave v portal za stranke, stranke, ki so se prijavile, in ustvarjene projekte; ter katere vrste blokov spletnega mesta in deli projektov so v uporabi, s fiksnih seznamov. Spodnji katalog opredeljuje vsako polje.",
+    "catalogTitle": "Celoten katalog: 119 signalov zmožnosti, 9 seštevkov namestitve in 5 seštevkov za 30 dni (usage.v7)",
+    "catalogExplanation": "Konfiguracija opisuje trenutno tehnično razpoložljivost ali konfiguracijo. Vgrajeno pomeni na voljo, ne uporabljeno. Uporabljeno je en bit da/ne za celotno namestitev od soglasja s shemo poročanja; sprejeta opravila pomenijo sprožena, ne nujno dokončana. Uporabljeno v zadnjih 30 dneh je drugi bit da/ne za isti signal. Zmožnosti samo za konfiguracijo izpustijo oba. Lokalno označevalnik uporabe hrani samo ime zmožnosti in dan, ko je bila nazadnje zaznana — brez skrbnika, ure dneva, galerije ali števila.",
     "catalogSearch": "Išči po imenu ali ključu zmožnosti",
     "catalogEmpty": "Ni ujemajočih se zmožnosti.",
     "configuredLabel": "Razpoložljivost / konfiguracija",
     "usedLabel": "Uporabljeno",
     "configurationOnly": "Samo konfiguracija — dejanska uporaba se ne zbira.",
-    "versionDisclosure": "To soglasje zajema usage.v6 / usage-consent.v6: istih 87 zmožnosti in isti dve skupni vrednosti inventarja kot usage.v5. Edina sprememba: »Odhodni webhooki« veljajo za uporabljene po vsaki uspešni dostavi (HTTP 2xx), tudi pri dostavah, ki jih samodejno sprožijo dogodki, in ne več le po izrecnem skrbniškem testu/ponovitvi. Ostaja ena sama logična vrednost da/ne za celotno namestitev; cilji, vrste dogodkov, vsebine, časovni žigi ali števci se ne zbirajo. Opazovanje se začne šele po sprejetem soglasju. Prejšnje različice ohranijo svoj pomen in obseg do nadgradnje; paketi v čakalni vrsti ostanejo nespremenjeni, označevalniki pa se po potrditvi začnejo znova.",
+    "versionDisclosure": "To soglasje zajema usage.v7 / usage-consent.v7. V primerjavi z usage.v6 dodaja: natančne seštevke namestitve (videi, aktivne stranke, projekti, galerije z izklopljenimi ali omejenimi prenosi, strani in menijski vnosi spletnega mesta); seštevke za 30 dni za prenose posameznih datotek in prenose ZIP gostov, prijave v portal za stranke, stranke, ki so se prijavile, in ustvarjene projekte, izračunane ob času poročila iz dnevnikov, ki jih PicPeak že hrani; ali je bila vsaka uporabljena zmožnost uporabljena v zadnjih 30 dneh; katere vrste blokov spletnega mesta in deli projektov so v uporabi; 32 novih signalov zmožnosti; ter postavitev galerije Folio kot lastno vrednost. Vse to so seštevki za celotno namestitev ali odgovori da/ne — brez imen, identifikatorjev ali vsebine. Opazovanja se začnejo šele po sprejetem soglasju. Prejšnje različice ohranijo svoj pomen in obseg do nadgradnje; paketi v čakalni vrsti ostanejo nespremenjeni, označevalniki pa se po potrditvi začnejo znova.",
     "currentSchema": "Trenutna shema poročanja: {{schema}}",
-    "reviewUpgrade": "Nadgradi na usage.v6",
-    "upgrade": "Izrecno soglašam z usage.v6",
-    "upgradeExplanation": "Vaše obstoječe sodelovanje ohrani trenutni obseg. Pred odločitvijo preglejte razširjeni katalog in dve skupni vrednosti inventarja. Zavrnitev ne konča sodelovanja.",
+    "reviewUpgrade": "Nadgradi na usage.v7",
+    "upgrade": "Izrecno soglašam z usage.v7",
+    "upgradeExplanation": "Vaše obstoječe sodelovanje ohrani trenutni obseg. usage.v7 dodaja natančne seštevke namestitve in seštevke dejavnosti za 30 dni; preglejte jih v katalogu, preden se odločite, ali boste nadgradili. Zavrnitev ne konča sodelovanja.",
     "upgradePending": "Podpisana nadgradnja soglasja čaka na potrditev. Zbira se samo prej sprejeti obseg. Poskusite znova, ko bo zbiralnik dosegljiv, ali onemogočite sodelovanje, da ustavite zbiranje in izbrišete podatke.",
-    "pendingBlocksActions": "Nadgradnja v6 in portal uporabe nista na voljo, dokler čakajoče poročilo ni ponovno poslano ali dostavljeno — zgoraj uporabite »Ponovi / pošlji, če je čas«.",
+    "pendingBlocksActions": "Nadgradnja v7 in portal uporabe nista na voljo, dokler čakajoče poročilo ni ponovno poslano ali dostavljeno — zgoraj uporabite »Ponovi / pošlji, če je čas«.",
     "pendingBlocksPortal": "Portal uporabe ni na voljo, dokler čakajoče poročilo ni ponovno poslano ali dostavljeno — zgoraj uporabite »Ponovi / pošlji, če je čas«.",
     "catalog": {
       "crm": {
@@ -306,7 +309,7 @@
         "used": "Od privolitve v to shemo je bila zaznana dokumentirana uspešna overjena skrbniška operacija te funkcije. Ne beležijo se izvajalec, zgodovina operacij, parametri ali število izvedb."
       },
       "portable_backup": {
-        "name": "Prenosni izvoz/uvoz Epix",
+        "name": "Prenosni izvoz/uvoz PicPeak",
         "configured": "Vgrajena funkcija je na voljo; to ni dokaz, da se uporablja.",
         "used": "Od privolitve v to shemo je bila zaznana dokumentirana uspešna overjena skrbniška operacija te funkcije. Ne beležijo se izvajalec, zgodovina operacij, parametri ali število izvedb."
       },
@@ -497,13 +500,155 @@
         "name": "E-poštna sporočila, poslana s predlogami",
         "configured": "Vgrajena funkcija je na voljo; to ni dokaz, da se uporablja.",
         "used": "Vsaj eno dejansko e-poštno sporočilo iz predloge je bilo po soglasju sprejeto prek SMTP ali nastavljenega e-poštnega webhooka, vključno s pošiljanjem v ozadju. Predogledi, testna sporočila in sporočila brez predloge so izključeni. Sprejem ne dokazuje prejema ali branja. V označevalnikih uporabe se ne hranijo ključ predloge, prejemnik, vsebina, identifikator sporočila, čas pošiljanja ali število."
+      },
+      "customer_documents": {
+        "name": "Dokumenti strank",
+        "configured": "Stikalo zmožnosti documents je dejansko omogočeno; beleži se le logična vrednost.",
+        "used": "Skrbnik je naložil, zamenjal ali odstranil dokument stranke ali ustvaril zahtevo za dokument. Brez imen datotek, vsebine, strank ali števila."
+      },
+      "crm_customer_groups": {
+        "name": "Skupine strank",
+        "configured": "Obstaja vsaj ena aktivna skupina strank; brez imen skupin, članov ali števila.",
+        "used": "Skrbnik je ustvaril, spremenil ali dodelil skupino strank. Brez imen skupin, članov ali števila."
+      },
+      "contract_templates": {
+        "name": "Predloge pogodb",
+        "configured": "Obstaja vsaj ena objavljena predloga pogodbe; brez naslovov ali določil.",
+        "used": "Skrbnik je ustvaril ali spremenil predlogo pogodbe. Brez naslovov, določil ali števila."
+      },
+      "contract_multi_signer": {
+        "name": "Pogodbe z več podpisniki",
+        "configured": "Vsaj ena pogodba ima več kot enega podpisnika; brez imen, naslovov ali števila."
+      },
+      "contract_signing_reminders": {
+        "name": "Ročni opomniki za podpis",
+        "configured": "Na voljo povsod, kjer so pogodbe omogočene; to ne meri dejanske uporabe.",
+        "used": "Skrbnik je podpisniku pogodbe poslal ročni opomnik. Brez podpisnika, pogodbe ali števila."
+      },
+      "crm_quote_catalog": {
+        "name": "Katalog storitev in predloge ponudb",
+        "configured": "Obstaja vsaj ena storitev iz kataloga ali predloga ponudbe; brez imen, cen ali števila.",
+        "used": "Skrbnik je ustvaril ali spremenil storitev iz kataloga ali predlogo ponudbe. Brez imen, cen ali števila."
+      },
+      "crm_pricing_factors": {
+        "name": "Cenovni dejavniki",
+        "configured": "Obstaja vsaj en cenovni dejavnik; brez imen, vrednosti ali števila."
+      },
+      "pdf_custom_fonts": {
+        "name": "Naložene pisave PDF",
+        "configured": "Obstaja vsaj ena naložena, nearhivirana pisava PDF; brez imen pisav ali datotek."
+      },
+      "crm_booking": {
+        "name": "Zahteve za rezervacijo",
+        "configured": "Stikalo zmožnosti calendarBooking je dejansko omogočeno; beleži se le logična vrednost.",
+        "used": "Skrbnik je sprejel ali zavrnil zahtevo za rezervacijo ali uveljavil polog. Brez vlagatelja zahteve, datuma, zneska ali števila."
+      },
+      "crm_gifts": {
+        "name": "Darila strankam",
+        "configured": "Stikalo zmožnosti customerGifts je dejansko omogočeno; beleži se le logična vrednost.",
+        "used": "Skrbnik je ustvaril ali spremenil darilo stranki. Brez prejemnikov, vsebine ali števila."
+      },
+      "crm_project_brief": {
+        "name": "Povzetki projektov",
+        "configured": "Vsaj en projekt ima povzetek; brez odgovorov, polj ali projektov.",
+        "used": "Skrbnik je ustvaril ali spremenil povzetek projekta. Brez odgovorov, polj, projektov ali števila."
+      },
+      "customer_portal_multi_login": {
+        "name": "Več prijav v portal na stranko",
+        "configured": "Vsaj en račun stranke ima več kot eno prijavo za portal; brez imen, naslovov ali števila."
+      },
+      "gallery_download_limit": {
+        "name": "Omejitev prenosov za posamezno galerijo",
+        "configured": "Vsaj ena galerija ima omejitev prenosov; brez omejitev, galerij ali števila."
+      },
+      "gallery_default_download_limit": {
+        "name": "Privzeta omejitev prenosov za nove galerije",
+        "configured": "Privzeta omejitev prenosov za nove galerije je nastavljena; brez vrednosti."
+      },
+      "gallery_photo_credits": {
+        "name": "Imena nalagateljev in avtorstvo fotografij",
+        "configured": "Vsaj ena galerija goste vpraša za ime ali prikazuje avtorstvo fotografij; brez imen."
+      },
+      "gallery_password_recovery": {
+        "name": "Obnovljiva gesla galerij",
+        "configured": "Gesla galerij so za skrbnike shranjena v obnovljivi obliki; brez gesel."
+      },
+      "share_mount_watch": {
+        "name": "Spremljane zunanje mape",
+        "configured": "Vsaj ena galerija samodejno uvaža iz spremljane zunanje mape; brez poti."
+      },
+      "gallery_team": {
+        "name": "Ekipe galerij",
+        "configured": "Vsaj ena galerija ima dodatnega dodeljenega skrbnika; brez skrbnikov, galerij ali števila."
+      },
+      "guest_upload_moderation": {
+        "name": "Moderiranje nalaganj gostov",
+        "configured": "Vsaj ena galerija zadrži nalaganja gostov v pregled; brez galerij ali števila.",
+        "used": "Skrbnik je odobril ali zavrnil zadržano nalaganje gosta. Brez fotografij, gostov ali števila."
+      },
+      "gallery_embed": {
+        "name": "Vdelave galerij",
+        "configured": "Zmožnost embed je omogočena in vsaj ena galerija ima povezavo za vdelavo; brez povezav ali galerij."
+      },
+      "gallery_event_code": {
+        "name": "Kode dogodkov galerij",
+        "configured": "Vsaj ena galerija ima kodo dogodka; brez kod ali galerij."
+      },
+      "photo_editor": {
+        "name": "Urejevalnik fotografij",
+        "configured": "Stikalo zmožnosti photoEditor je dejansko omogočeno; beleži se le logična vrednost.",
+        "used": "Skrbnik je shranil urejanje v urejevalniku fotografij. Brez fotografij, nastavitev ali števila."
+      },
+      "photo_sales": {
+        "name": "Prodaja fotografij",
+        "configured": "Vsaj ena galerija prodaja fotografije; brez cen, izdelkov, naročil ali galerij."
+      },
+      "print_sales": {
+        "name": "Prodaja tiskov",
+        "configured": "Stikalo zmožnosti printSales je dejansko omogočeno in vsaj ena galerija ponuja tiske; brez izdelkov ali cen.",
+        "used": "Skrbnik je izvedel dejanje pri naročilu tiska. Brez naročil, strank, zneskov ali števila."
+      },
+      "album_products": {
+        "name": "Izdelki albumov",
+        "configured": "Stikalo zmožnosti albumProducts je dejansko omogočeno; beleži se le logična vrednost.",
+        "used": "Skrbnik je ustvaril ali spremenil izdelek albuma. Brez izdelkov, cen ali števila."
+      },
+      "website_builder": {
+        "name": "Graditelj spletnih mest",
+        "configured": "Stikalo zmožnosti websiteBuilder je dejansko omogočeno; beleži se le logična vrednost.",
+        "used": "Skrbnik je shranil, objavil ali povrnil spletno mesto. Brez vsebine, strani, menijskih vnosov ali števila."
+      },
+      "website_published": {
+        "name": "Objavljeno spletno mesto",
+        "configured": "Objavljena je različica spletnega mesta, izdelana z graditeljem spletnih mest; brez vsebine ali naslova."
+      },
+      "analytics_umami": {
+        "name": "Analitika obiskovalcev Umami",
+        "configured": "Umami je aktivni ponudnik analitike z veljavnim naslovom in ID-jem spletnega mesta; brez naslova, ID-ja spletnega mesta ali ključa."
+      },
+      "analytics_rybbit": {
+        "name": "Analitika obiskovalcev Rybbit",
+        "configured": "Rybbit je aktivni ponudnik analitike z veljavnim naslovom in ID-jem spletnega mesta; brez naslova, ID-ja spletnega mesta ali ključa."
+      },
+      "analytics_provider_api": {
+        "name": "Statistika analitike na nadzorni plošči",
+        "configured": "Aktivni ponudnik analitike ima tudi ključ API, zato lahko nadzorna plošča prikaže njegovo statistiko; brez ključa."
+      },
+      "admin_passkeys": {
+        "name": "Skrbniški ključi za dostop",
+        "configured": "Vsaj en skrbnik je registriral ključ za dostop; brez skrbnikov, naprav ali števila."
+      },
+      "rsync_backups": {
+        "name": "Cilj varnostnih kopij rsync",
+        "configured": "Nastavljeni cilj varnostnih kopij je rsync in gostitelj je določen; brez gostitelja, poti ali poverilnic.",
+        "used": "Skrbnik je zagnal varnostno kopiranje v nastavljeni cilj rsync. Brez gostitelja, poti, velikosti ali števila."
       }
     },
     "auditTitle": "Potrdila o izvozu in izbrisu",
-    "auditDescription": "Prenesite svoja zasebna revizijska potrdila. Epix med sodelovanjem hrani samo zadnje potrdilo o izvozu in zadnjo potrditev izbrisa. Ne vsebujejo zgoščene vrednosti namestitve, ključa ali vsebine poročil/povratnih informacij. Odjava iz sodelovanja odstrani lokalno potrdilo o izvozu; potrditev izbrisa brez identitete ostane. Zbiralnik ne hrani zgodovine izvozov/dostopov.",
+    "auditDescription": "Prenesite svoja zasebna revizijska potrdila. PicPeak med sodelovanjem hrani samo zadnje potrdilo o izvozu in zadnjo potrditev izbrisa. Ne vsebujejo zgoščene vrednosti namestitve, ključa ali vsebine poročil/povratnih informacij. Odjava iz sodelovanja odstrani lokalno potrdilo o izvozu; potrditev izbrisa brez identitete ostane. Zbiralnik ne hrani zgodovine izvozov/dostopov.",
     "auditDownload": "Prenesi potrdila o zasebnosti",
     "title": "Uporaba izdelka in povratne informacije",
-    "noticeTitle": "Pomagajte oblikovati Epix",
+    "noticeTitle": "Pomagajte oblikovati PicPeak",
     "notice": "Neobvezna poročila o uporabi izdelka pokažejo, katere funkcije so pomembne skupnosti. Poročanje je izklopljeno, dokler se ne odločite sodelovati.",
     "ignore": "Prezri",
     "ignoreHint": "Če to prezrete, se obvestilo ne bo več prikazalo — še vedno se lahko pridružite prek Nastavitve → Uporaba izdelka.",
@@ -511,7 +656,7 @@
     "cancel": "Prekliči",
     "loading": "Nalaganje nastavitev sodelovanja …",
     "failed": "Operacije ni bilo mogoče dokončati. Preverite stanje in poskusite znova.",
-    "purpose": "Pomagajte določati prednostne funkcije, popravke in vzdrževanje Epix z uporabo grobih informacij o sodelujočih namestitvah.",
+    "purpose": "Pomagajte določati prednostne funkcije, popravke in vzdrževanje PicPeak z uporabo grobih informacij o sodelujočih namestitvah.",
     "consentTitle": "Izberite, ali želite deliti podatke o uporabi izdelka",
     "sectionFields": "Kaj vsebuje poročilo",
     "sectionExcluded": "Kaj ni nikoli vključeno",
@@ -519,12 +664,12 @@
     "sectionVisibility": "Kje je vidno",
     "sectionDeletion": "Izstop in brisanje",
     "sectionFeedback": "Povratne informacije so ločene",
-    "excluded": "Samodejna poročila ne vključujejo dejavnosti obiskovalcev, tokov klikov, razčlenitev po galerijah ali fotografijah, imen, e-poštnih naslovov, domen, imen datotek, vsebine slik, biometričnih rezultatov, finančnih vrednosti ali skrivnosti konfiguracije.",
-    "transport": "Zaledje Epix hrani podpisni ključ in med skrbniško uporabo enkrat na dan po UTC pošlje podpisana poročila o uporabi na {{collector}}. Predogledate lahko poročila in prenesete vsako enolično sprejeto poročilo točno tako, kot je bilo prvič prejeto; ponovni poskusi prenosa se deduplicirajo. Zavrnjeni poskusi in ločeno poslane povratne informacije niso del tega izvoza poročil.",
+    "excluded": "Brez imen, e-poštnih naslovov, domen, naslovov IP, imen datotek, vsebine slik ali dokumentov, besedil spletnega mesta, biometričnih rezultatov, finančnih vrednosti ali konfiguracijskih skrivnosti ter brez identifikatorjev galerij, fotografij, gostov, strank, projektov ali skrbnikov. Vsako število je en seštevek za celotno namestitev: brez razčlenitve po galerijah, strankah ali gostih, brez tokov klikov in brez časov.",
+    "transport": "Zaledje PicPeak hrani podpisni ključ in med skrbniško uporabo enkrat na dan po UTC pošlje podpisana poročila o uporabi na {{collector}}. Predogledate lahko poročila in prenesete vsako enolično sprejeto poročilo točno tako, kot je bilo prvič prejeto; ponovni poskusi prenosa se deduplicirajo. Zavrnjeni poskusi in ločeno poslane povratne informacije niso del tega izvoza poročil.",
     "sectionOneWay": "Samo pošiljanje — brez povratnega kanala",
-    "oneWay": "Epix samo pošilja. Nikoli ničesar ne pridobiva iz zbiralnika, ga ne sprašuje za navodila in ne izpostavlja nobene končne točke, ki bi jo zbiralnik lahko klical — na tej poti ni načrtovanega opravila niti dohodne poti. Iz odgovora prebere samo potrditev paketa, ki ga je pravkar poslal, in pred sprejemom preveri vsako polje potrditve glede na paket; vse drugo zavrže. Izvoz podatkov, ki ga zahtevate sami, vam je predan kot datoteka in se nikoli ne razlaga ali izvaja. Ta kanal zato ne more dostaviti kode, konfiguracije ali vsebine v vašo namestitev — niti iz zbiralnika, ki bi bil kompromitiran.",
-    "visibility": "Sodelujoče namestitve lahko pregledajo skupni nabor podatkov o najnovejših kombinacijah funkcij in skupnih vrednostih inventarja, tudi skupine z enim članom, ter skupno agregirano zgodovino. Vzdrževalci lahko pregledajo in izvozijo vsa ohranjena izvirna poročila in zasebne povratne informacije. To ne dovoljuje objave zasebnih povratnih informacij. Shema in izvorna koda sta javna. Vaš prstni odtis in podatki so psevdonimni, ne anonimni. Svojo zasebno zgoščeno vrednost za dostop varujte: omogoča samo bralni dostop do vaših poročil in nabora podatkov udeležencev.",
-    "deletion": "Onemogočanje takoj ustavi zbiranje in zahteva izbris poročil, prispevkov k agregatom, povratnih informacij, objavljenih elementov, glasov in sej. Med izpadom ostanejo samo poverilnice, potrebne za dokončanje izbrisa, vmesnik pa prikazuje čakajoč izbris. Po potrditvi se lokalna zgoščena vrednost in ključ izbrišeta; ponovna vključitev ustvari novo identiteto. Zbiralnik ohrani enosmerni povzetek preklica in kratkotrajne števce zlorab brez identitete. Epix ohrani lokalno potrdilo o izbrisu za prenos brez stare zgoščene vrednosti, ključa ali vsebine.",
+    "oneWay": "PicPeak samo pošilja. Nikoli ničesar ne pridobiva iz zbiralnika, ga ne sprašuje za navodila in ne izpostavlja nobene končne točke, ki bi jo zbiralnik lahko klical — na tej poti ni načrtovanega opravila niti dohodne poti. Iz odgovora prebere samo potrditev paketa, ki ga je pravkar poslal, in pred sprejemom preveri vsako polje potrditve glede na paket; vse drugo zavrže. Izvoz podatkov, ki ga zahtevate sami, vam je predan kot datoteka in se nikoli ne razlaga ali izvaja. Ta kanal zato ne more dostaviti kode, konfiguracije ali vsebine v vašo namestitev — niti iz zbiralnika, ki bi bil kompromitiran.",
+    "visibility": "Vzdrževalec zbiralnika lahko vidi psevdonimizirana poročila vsake namestitve z njihovimi natančnimi vrednostmi, lahko izvozi vsa hranjena izvirna poročila in zasebne povratne informacije ter jih uporablja samo za določanje prednostnih nalog PicPeak. Druge sodelujoče namestitve vidijo samo agregate in samo za skupine vsaj petih namestitev; nabora podatkov ne morejo prenesti. To ne dovoljuje objave zasebnih povratnih informacij. Shema in izvorna koda sta javni. Vaš prstni odtis in podatki so psevdonimizirani, ne anonimni. Svojo zgoščeno vrednost za dostop hranite zasebno: omogoča dostop samo za branje do vaših lastnih poročil.",
+    "deletion": "Onemogočanje takoj ustavi zbiranje in zahteva izbris poročil, prispevkov k agregatom, povratnih informacij, objavljenih elementov, glasov in sej. Med izpadom ostanejo samo poverilnice, potrebne za dokončanje izbrisa, vmesnik pa prikazuje čakajoč izbris. Po potrditvi se lokalna zgoščena vrednost in ključ izbrišeta; ponovna vključitev ustvari novo identiteto. Zbiralnik ohrani enosmerni povzetek preklica in kratkotrajne števce zlorab brez identitete. PicPeak ohrani lokalno potrdilo o izbrisu za prenos brez stare zgoščene vrednosti, ključa ali vsebine.",
     "feedbackDisclosure": "Povratne informacije so ločene od samodejnih poročil in se pošljejo samo, ko jih oddate. Vsak element je anonimen, razen če vključite ime, in zaseben za vzdrževalce, razen če izrecno dovolite objavo. Javni elementi zahtevajo pregled vzdrževalca. Uporaba izjave za trženje zahteva ločeno dovoljenje.",
     "consentCheck": "Prebral/-a sem to obvestilo in izrecno soglašam s sodelovanjem.",
     "enable": "Omogoči poročanje o uporabi izdelka",
@@ -554,7 +699,7 @@
     "saveName": "Zapomni si to ime lokalno",
     "saved": "Nastavitev shranjena. Pri prihodnjih elementih je še vedno privzeta anonimnost.",
     "allowPublic": "Dovoljujem, da se to besedilo in vključeno ime po pregledu objavita na portalu uporabe.",
-    "allowMarketing": "Dovoljujem tudi, da Epix to izjavo in vključeno ime uporabi za trženje na domači strani.",
+    "allowMarketing": "Dovoljujem tudi, da PicPeak to izjavo in vključeno ime uporabi za trženje na domači strani.",
     "sendFeedback": "Pošlji povratne informacije",
     "feedbackSent": "Povratne informacije prejete. Objava zahteva vaše dovoljenje in pregled vzdrževalca.",
     "states": {
@@ -566,8 +711,8 @@
     },
     "stateDetails": {
       "disabled": "Podatki o uporabi izdelka se ne zbirajo ali pošiljajo. Pred odločitvijo lahko pregledate podrobnosti.",
-      "activation_pending": "Soglasje je shranjeno. Registracija bo ponovno poskušena, ko uporabljate Epix ali izberete ponovni poskus.",
-      "active": "Zbirajo se samo razkriti signali funkcij. Dnevna poročila se izvajajo, ko skrbnik uporablja Epix.",
+      "activation_pending": "Soglasje je shranjeno. Registracija bo ponovno poskušena, ko uporabljate PicPeak ali izberete ponovni poskus.",
+      "active": "Zbirajo se samo razkriti signali funkcij. Dnevna poročila se izvajajo, ko skrbnik uporablja PicPeak.",
       "deletion_pending": "Zbiranje in poročanje sta ustavljena. Podpisne poverilnice ostanejo samo za dokončanje overjenega izbrisa. Poskusite znova, ko bo zbiralnik dosegljiv.",
       "identity_conflict": "Morda gre za obnovljeno ali klonirano namestitev ali pa se zaporedje poročil ne ujema več z zbiralnikom. Poročanje je ustavljeno. Pred vključitvijo z novo identiteto onemogočite in izbrišite staro sodelovanje; s tem se izbrišejo tudi podatki, ki jih je delila druga kopija iste identitete."
     },
@@ -583,20 +728,83 @@
     "abandonConfirm": "S tem izbrišete identiteto namestitve, ključni material in vse lokalne označevalnike. Zbiralnik ni obveščen in ohrani že poslana poročila — potrdilo to zabeleži kot nepotrjeno. Nato se lahko znova vključite.",
     "abandonConfirmUnregistered": "S tem izbrišete lokalno identiteto namestitve, ključni material in vse lokalne označevalnike. Zbiralnik tega sodelovanja nikoli ni sprejel, zato se drugje nič ne odstrani. Nato se lahko znova vključite.",
     "auditPreviousParticipation": "Potrditve izbrisa se nanašajo na prejšnje sodelovanje, ne na trenutno.",
-    "inventoryTitle": "Dve skupni vrednosti inventarja",
-    "inventoryExplanation": "Skupne vrednosti opisujejo trenutno shranjene zapise zbirke podatkov, ne dejavnosti nalaganja ali enoličnih datotek. Sličice in videi niso vključeni v skupno število fotografij. Namestitev zapustita samo ti dve številki.",
+    "inventoryTitle": "Seštevki namestitve",
+    "inventoryExplanation": "Vsak seštevek je eno število za celotno namestitev in opisuje trenutno shranjene zapise, ne dejavnosti ali enoličnih datotek. Nobena razčlenitev, identifikator ali vsebina ne zapusti namestitve.",
     "inventory": {
       "galleries": {
         "name": "Shranjene galerije",
-        "description": "Trenutno število zapisov galerij, vključno z osnutki, neaktivnimi in arhiviranimi galerijami. Izbrisane galerije niso vključene. Ena skupna vrednost za namestitev, brez razčlenitve ali identifikatorjev."
+        "description": "Trenutno število zapisov galerij, vključno z osnutki, neaktivnimi in arhiviranimi galerijami. Izbrisane galerije so izključene. En seštevek za namestitev, brez razčlenitve ali identifikatorjev."
       },
       "photos": {
         "name": "Shranjeni zapisi fotografij",
-        "description": "Trenutno število zapisov fotografij, ki niso videi, vključno z RAW, nalaganji gostov in zapisi arhiviranih galerij. Ena skupna vrednost za namestitev; ne gre za enolične datoteke, sličice, uspešnost obdelave ali vsebino fotografij. Izbrisani zapisi niso vključeni."
+        "description": "Trenutno število zapisov fotografij, ki niso videi, vključno z RAW, nalaganji gostov in zapisi arhiviranih galerij. En seštevek za namestitev; ne enolične datoteke, sličice, uspešnost obdelave ali vsebina fotografij. Izbrisani zapisi so izključeni."
+      },
+      "videos": {
+        "name": "Shranjeni videi",
+        "description": "Trenutno število zapisov videov, vključno z nalaganji gostov in zapisi arhiviranih galerij. En seštevek za namestitev; brez trajanja, velikosti, formatov ali datotek. Izbrisani zapisi so izključeni."
+      },
+      "customers": {
+        "name": "Aktivne stranke",
+        "description": "Trenutno število aktivnih računov strank. Deaktivirani in izbrisani računi so izključeni. En seštevek za namestitev; brez imen, naslovov ali drugih podatkov strank."
+      },
+      "projects": {
+        "name": "Projekti",
+        "description": "Trenutno število projektov v katerem koli stanju. Starejše namestitve vključujejo po en projekt, ki je bil ob uvedbi projektov samodejno ustvarjen za vsako galerijo. En seštevek; brez imen, strank ali zneskov."
+      },
+      "galleries_downloads_disabled": {
+        "name": "Galerije z izklopljenimi prenosi",
+        "description": "Trenutno število galerij z izklopljenimi prenosi, vključno z arhiviranimi galerijami. En seštevek; brez galerij."
+      },
+      "galleries_download_limit": {
+        "name": "Galerije z omejitvijo prenosov",
+        "description": "Trenutno število galerij z omejitvijo prenosov, vključno z omejitvami, kopiranimi iz privzete vrednosti za nove galerije. En seštevek; brez omejitev ali galerij."
+      },
+      "website_pages": {
+        "name": "Strani spletnega mesta",
+        "description": "Število strani v trenutnem osnutku graditelja spletnih mest. Brez naslovov strani, spletnih naslovov ali vsebine."
+      },
+      "website_menu_items": {
+        "name": "Menijski vnosi spletnega mesta",
+        "description": "Število menijskih vnosov v trenutnem osnutku graditelja spletnih mest. Brez oznak ali ciljev."
       }
     },
     "builtinLabel": "Vgrajeno — razpoložljivost ne pomeni uporabe",
-    "enabledLabel": "Omogočeno — lahko je privzeta nastavitev"
+    "enabledLabel": "Omogočeno — lahko je privzeta nastavitev",
+    "activity": {
+      "guest_downloads": {
+        "name": "Prenosi posameznih datotek gostov, zadnjih 30 dni",
+        "description": "Število prenosov posameznih fotografij ali videov iz galerij v 30 dneh pred poročilom, ki so jih izvedli gostje in stranke portala. Skrbniški predogledi in prenosi prek API so izključeni. En seštevek; brez galerij, datotek, gostov ali časov."
+      },
+      "guest_zip_downloads": {
+        "name": "Prenosi ZIP, zadnjih 30 dni",
+        "description": "Število prenosov ZIP (celotna galerija, izbor ali dostavljeno opravilo prenosa) v 30 dneh pred poročilom. En seštevek; brez galerij, gostov ali časov."
+      },
+      "portal_logins": {
+        "name": "Prijave v portal za stranke, zadnjih 30 dni",
+        "description": "Število uspešnih prijav v portal za stranke v 30 dneh pred poročilom. En seštevek; brez strank, naslovov ali časov."
+      },
+      "portal_customers": {
+        "name": "Stranke, ki so se prijavile, zadnjih 30 dni",
+        "description": "Število različnih računov strank z vsaj eno prijavo v portal v 30 dneh pred poročilom. En seštevek; brez strank."
+      },
+      "projects_created": {
+        "name": "Ustvarjeni projekti, zadnjih 30 dni",
+        "description": "Število projektov, ustvarjenih v 30 dneh pred poročilom. En seštevek; brez imen, strank ali zneskov."
+      }
+    },
+    "websiteBlocks": {
+      "name": "Vrste blokov spletnega mesta v uporabi",
+      "description": "Katere vrste blokov s fiksnega seznama se pojavljajo v trenutnem osnutku graditelja spletnih mest, brez števila, vrstnega reda, strani ali vsebine."
+    },
+    "projectParts": {
+      "name": "Deli projektov v uporabi",
+      "description": "Katere vrste zapisov s fiksnega seznama so povezane z vsaj enim projektom: povzetek, ure, ponudbe, pogodbe, računi, dokumenti, zahteve za rezervacijo. Brez projektov, števila ali vsebine. Starejše namestitve so obstoječe ponudbe in pogodbe povezale samodejno."
+    },
+    "recentUse": "Za vsako funkcijo s signalom uporabe je used_30d true, če je bila ta uporaba nazadnje zaznana v 30 dneh pred poročilom. Lokalno se za vsako funkcijo hrani samo dan zadnje zaznave; ta nikoli ne zapusti namestitve.",
+    "activityTitle": "Seštevki zadnjih 30 dni",
+    "activityExplanation": "Izračunano ob času poročila iz dnevnikov, ki jih PicPeak že hrani; nič novega se ne beleži. Vsak je eno število za celotno namestitev, brez galerij, gostov, strank, naslovov IP ali časov.",
+    "listsTitle": "Fiksni seznami",
+    "recentUseLabel": "Uporabljeno v zadnjih 30 dneh"
   },
   "userManagement": {
     "title": "Upravljanje uporabnikov",
@@ -989,7 +1197,8 @@
     "largeFileReplaceSkipped": "Zamenjava po imenu ni podprta za datoteke, večje od velikosti paketa; naložite jo brez zamenjave.",
     "capacity": {
       "paused": "Nalaganje je za trenutek zaustavljeno. Poskusite znova čez nekaj trenutkov."
-    }
+    },
+    "moreCategories": "Tudi v teh kategorijah"
   },
   "navigation": {
     "dashboard": "Nadzorna plošča",
@@ -1108,7 +1317,11 @@
       "send": "Naloži {{count}} datotek",
       "failed": "Nalaganje ni uspelo. Poskusite znova.",
       "send_one": "Naloži {{count}} datotek",
-      "send_other": "Naloži {{count}} datotek"
+      "send_other": "Naloži {{count}} datotek",
+      "chooseFromGallery": "Izberi iz galerije",
+      "takePhoto": "Posnemi fotografijo",
+      "browseFiles": "Prebrskaj datoteke",
+      "pickerGroup": "Izberi vir nalaganja"
     }
   },
   "workflows": {
@@ -1262,6 +1475,7 @@
     }
   },
   "gallery": {
+    "studioWebsite": "Spletna stran studia",
     "selfie": {
       "open": "Poišči moje fotografije s selfijem",
       "title": "Poišči moje fotografije",
@@ -1737,6 +1951,12 @@
       "fileInstead": "Namesto tega prenesi datoteko",
       "body": "Prenos je pripravljen. Tapnite Shrani v Fotografije, nato v meniju za deljenje izberite Shrani sliko.",
       "tooLarge": "Te fotografije so prevelike, da bi jih naenkrat shranili v Fotografije (več kot 30 MB), zato pridejo kot ZIP. Izberite manj, da jih shranite v Fotografije."
+    },
+    "share": {
+      "button": "Deli",
+      "copyLink": "Kopiraj povezavo",
+      "copied": "Povezava kopirana",
+      "email": "E-pošta"
     }
   },
   "categories": {
@@ -1795,8 +2015,12 @@
       "sharedHint": "Skupna kategorija: njeno ime spremenite v Nastavitvah. Prevodi tukaj veljajo samo za to galerijo.",
       "defaultHint": "Ime, kot ste ga ustvarili. Prevodi veljajo samo za to galerijo.",
       "saved": "Prevodi imena kategorije so shranjeni",
-      "saveFailed": "Prevodov imena kategorije ni bilo mogoče shraniti"
-    }
+      "saveFailed": "Prevodov imena kategorije ni bilo mogoče shraniti",
+      "folderLabel": "Ime mape",
+      "folderNames": "Imena map v drugih jezikih",
+      "editFolder": "Ime mape v drugih jezikih"
+    },
+    "foldersSeparateHint": "Mape upravljate v vrstici map na zavihku Fotografije. Kategorije filtrirajo fotografije v vseh mapah."
   },
   "eventCode": {
     "title": "Poiščite svojo galerijo",
@@ -1938,7 +2162,7 @@
     "categories": "Kategorije",
     "eventInformation": "Informacije o dogodku",
     "sourceMode": "Način vira",
-    "sourceModeManaged": "Upravljano (nalaganje v Epix)",
+    "sourceModeManaged": "Upravljano (nalaganje v PicPeak)",
     "sourceModeReference": "Sklic na zunanjo mapo",
     "sourceModeHelp": "Uporabite upravljani način za neposredna nalaganja ali določite priklopljeno mapo /external-media pri uporabi lokalne shrambe.",
     "externalFolder": "Zunanja mapa",
@@ -2481,6 +2705,8 @@
     "neutralPhotoLabelsHelp": "Gostje namesto imena datoteke iz fotoaparata vidijo „Fotografija 12 od 84“ v celozaslonskem pogledu, v napisih na sličicah in v besedilu za bralnike zaslona. Prenosi ohranijo svoja imena datotek, seznam „Kopiraj imena datotek“ pa gostom ni na voljo. V skrbniškem pogledu so imena datotek vedno prikazana.",
     "walkthroughEnabled": "Ob prvem obisku prikaži predstavitev",
     "walkthroughEnabledHelp": "Stranke in gostje ob prvem obisku vidijo kratko predstavitev tega, kar galerija ponuja. Lahko jo preskočijo in znova odprejo z ikono za pomoč.",
+    "allowSharing": "V galeriji prikaži gumb Deli",
+    "allowSharingHelp": "Obiskovalci lahko povezavo za goste do te galerije posredujejo naprej: jo kopirajo, pošljejo po e-pošti ali prek menija za deljenje v telefonu. Kdor jo prejme, odpre galerijo kot gost, nikoli z dostopom stranke (galerija z geslom ga še vedno zahteva).",
     "welcomeEditor": {
       "lineBreaksPreserved": "Prelomi vrstic se ohranijo v e-poštnih sporočilih",
       "preview": "Predogled:"
@@ -2740,7 +2966,7 @@
     },
     "updateNotifications": {
       "title": "Obvestila o posodobitvah",
-      "description": "Prejmite e-poštna obvestila, ko so na voljo nove različice Epix.",
+      "description": "Prejmite e-poštna obvestila, ko so na voljo nove različice PicPeak.",
       "enableEmails": "Omogoči e-poštna obvestila",
       "enableEmailsDesc": "Pošlji e-pošto administratorjem, ko je na voljo nova različica",
       "recipients": "Prejemniki e-pošte",
@@ -2809,7 +3035,9 @@
       "deliveryDaysHelp": "Če se prvi izbor začne brez obljubljenega datuma, je celotna galerija zapadla toliko dni po datumu dogodka.",
       "defaultAllowDecisions": "Odobri / zavrni posamezno fotografijo",
       "defaultWalkthroughEnabled": "Ob prvem obisku privzeto prikaži predstavitev",
-      "defaultWalkthroughEnabledHelp": "Nove galerije se začnejo z vklopljeno predstavitvijo. Obstoječe galerije obdržijo svojo nastavitev."
+      "defaultWalkthroughEnabledHelp": "Nove galerije se začnejo z vklopljeno predstavitvijo. Obstoječe galerije obdržijo svojo nastavitev.",
+      "defaultAllowSharing": "V novih galerijah prikaži gumb Deli",
+      "defaultAllowSharingHelp": "Nove galerije se začnejo z vklopljenim gumbom Deli. Obstoječe galerije obdržijo svojo nastavitev."
     },
     "imageSecurity": {
       "title": "Zaščita slik",
@@ -2933,9 +3161,9 @@
         "rybbit": "Rybbit",
         "custom": "Po meri (prilepite svoj skript)"
       },
-      "providerNoneInfo": "Zunanji sledilnik ni vstavljen. Skrbniška nadzorna plošča še vedno prikazuje povzetke in dnevni graf iz Epixovega access_logs; graf naprav uporablja grobo oceno iz user-agenta.",
+      "providerNoneInfo": "Zunanji sledilnik ni vstavljen. Skrbniška nadzorna plošča še vedno prikazuje povzetke in dnevni graf iz PicPeakovega access_logs; graf naprav uporablja grobo oceno iz user-agenta.",
       "proxiedNotice": "Postreženo z vaše domene",
-      "proxiedNoticeText": "Epix naloži skript sledilnika in njegove dogodke posreduje prek lastne domene, zato sprememba Content-Security-Policy ali reverse proxyja ni potrebna — blokatorji oglasov pa vidijo zahteve prve strani. Sledilnik še vedno prejme IP in user-agent obiskovalca (posredovana kot X-Forwarded-For), zato poročanje o napravah in lokacijah deluje. URL mora biti dosegljiv s strežnika Epix in se razrešiti v javni naslov.",
+      "proxiedNoticeText": "PicPeak naloži skript sledilnika in njegove dogodke posreduje prek lastne domene, zato sprememba Content-Security-Policy ali reverse proxyja ni potrebna — blokatorji oglasov pa vidijo zahteve prve strani. Sledilnik še vedno prejme IP in user-agent obiskovalca (posredovana kot X-Forwarded-For), zato poročanje o napravah in lokacijah deluje. URL mora biti dosegljiv s strežnika PicPeak in se razrešiti v javni naslov.",
       "rybbitUrl": "URL Rybbit",
       "rybbitUrlHelp": "URL vaše instance Rybbit — `https://app.rybbit.io` za SaaS ali `https://rybbit.yourdomain.com` za lastno gostovanje.",
       "rybbitWebsiteId": "ID spletnega mesta",
@@ -3136,8 +3364,8 @@
       },
       "galleries": {
         "title": "Galerije",
-        "description": "Osnovna površina Epix. Vedno na voljo.",
-        "locked": "Galerije so temelj Epix in jih ni mogoče izklopiti."
+        "description": "Osnovna površina PicPeak. Vedno na voljo.",
+        "locked": "Galerije so temelj PicPeak in jih ni mogoče izklopiti."
       },
       "incomingMail": {
         "title": "Dohodna e-pošta",
@@ -3267,6 +3495,15 @@
         "title": "Samodejne oznake",
         "description": "Označite fotografije po prizorih (obred, torta, ples, na prostem …), da lahko gostje filtrirajo galerijo. Deluje na vašem strežniku v istem neobveznem vsebniku ML kot zaznavanje obrazov, z dodanim modelom za označevanje. Oznake opisujejo prizore, ne oseb. Ostane izklopljeno, dokler ga ne vklopite še za posamezno galerijo.",
         "lockedSingleContainer": "Ni na voljo v sliki »vse v enem«. Označevanje potrebuje ločen vsebnik ML."
+      },
+      "separateFolders": {
+        "title": "Mape ločene od kategorij",
+        "description": "Mape razdelijo galerijo v drevo, po katerem se gostje premikajo; kategorije filtrirajo fotografije v vseh mapah. Zavihek Kategorije prikazuje samo filtrirne kategorije, mape pa ustvarite, preimenujete, premaknete in izbrišete v vrstici map na zavihku Fotografije. Izklopite, da dobite nazaj stikalo, ki kategorijo spremeni v mapo."
+      },
+      "multiCategory": {
+        "title": "Več kategorij na fotografijo",
+        "description": "Fotografija je lahko v več kategorijah, na primer Skupinske fotografije in Zabava. Gostje lahko izberejo več filtrov kategorij in vidijo fotografije, ki so v vseh. Če to izklopite, ima vsaka fotografija eno kategorijo, prvo; ostale ostanejo shranjene.",
+        "requires": "Potrebuje Mape ločene od kategorij."
       }
     },
     "customerSurface": {
@@ -3476,14 +3713,14 @@
       "saveError": "Nastavitev SSO ni bilo mogoče shraniti",
       "roleMapping": {
         "title": "Preslikava vlog",
-        "intro": "Dodelite vloge Epix na podlagi zahtevka za vlogo ali skupino v ID-žetonu. Vloge se ponovno ovrednotijo ob vsaki prijavi SSO — IdP postane vir resnice.",
+        "intro": "Dodelite vloge PicPeak na podlagi zahtevka za vlogo ali skupino v ID-žetonu. Vloge se ponovno ovrednotijo ob vsaki prijavi SSO — IdP postane vir resnice.",
         "enabled": "Omogoči preslikavo vlog",
         "enabledHint": "Izklopljeno: obstoječi skrbniki obdržijo svojo vlogo, novi uporabniki pa dobijo zgoraj določeno privzeto vlogo.",
         "claim": "Zahtevek za vloge (pot s pikami)",
         "claimHint": "Keycloak: realm_access.roles · Authentik: groups · Entra ID: roles ali groups",
-        "mappings": "Preslikave (vrednost IdP → vloga Epix)",
+        "mappings": "Preslikave (vrednost IdP → vloga PicPeak)",
         "noMappings": "Preslikav še ni — brez preslikave nobena prijava ne dobi vloge iz IdP.",
-        "idpValuePlaceholder": "Vloga ali skupina IdP, npr. epix-admins",
+        "idpValuePlaceholder": "Vloga ali skupina IdP, npr. picpeak-admins",
         "addMapping": "Dodaj preslikavo",
         "requireRole": "Za prijavo zahtevaj preslikano vlogo",
         "requireRoleHint": "Zavrni prijave SSO, katerih žeton se ne preslika v nobeno vlogo — dostop imajo le člani preslikanih skupin IdP. Zadnjega aktivnega glavnega skrbnika preslikava nikoli ne zniža."
@@ -3494,7 +3731,7 @@
         "disableLocalLoginHint": "Prijavna stran prikaže samo gumb SSO, API pa zavrne prijave z geslom. Mogoče le, ko je SSO omogočen; izklop SSO samodejno povrne prijavo z geslom.",
         "breakGlassHint": "Ste ostali brez dostopa, ker IdP ne deluje ali je napačno nastavljen? Na zaledju nastavite okoljsko spremenljivko OIDC_BREAK_GLASS=true in ga ponovno zaženite — prijava z geslom bo takoj znova omogočena.",
         "logoutFromIdp": "Odjavi tudi iz ponudnika identitete",
-        "logoutFromIdpHint": "Odjava iz Epix zaključi tudi sejo IdP (RP-initiated logout). Velja le za seje, prijavljene prek SSO; brez tega odjava iz Epix pusti sejo IdP aktivno, zato naslednji klik SSO takoj znova prijavi uporabnika.",
+        "logoutFromIdpHint": "Odjava iz PicPeak zaključi tudi sejo IdP (RP-initiated logout). Velja le za seje, prijavljene prek SSO; brez tega odjava iz PicPeak pusti sejo IdP aktivno, zato naslednji klik SSO takoj znova prijavi uporabnika.",
         "postLogoutRedirectUri": "URI za preusmeritev po odjavi (registrirajte ga pri odjemalcu IdP, npr. Keycloak »Valid post logout redirect URIs«)"
       }
     },
@@ -3643,6 +3880,10 @@
     "companyTaglineHelp": "Kratek opis vašega podjetja",
     "supportEmail": "E-pošta za podporo",
     "supportEmailHelp": "Kontaktna e-pošta za podporo gostom",
+    "websiteUrl": "Spletna stran",
+    "websiteUrlHelp": "Vaš logotip in ime studia v galerijah vodita sem (odpre se v novem zavihku). Pustite prazno, če povezave ne želite.",
+    "websiteUrlInvalid": "Vnesite celoten naslov, ki se začne s https:// ali http://.",
+    "websiteUrlFromProfile": "Prevzeto iz vašega poslovnega profila. Shranite, da bodo galerije povezovale sem.",
     "footerText": "Besedilo noge",
     "logo": "Logotip",
     "uploadLogo": "Naloži logotip",
@@ -3794,8 +4035,8 @@
     "pdfFontSavedToast": "Pisava PDF shranjena.",
     "heroPlaceholderText": "Hero fotografija vašega dogodka bo prikazana tukaj",
     "whiteLabel": "White label",
-    "hidePoweredBy": "Skrij oznako »Powered by Epix«",
-    "hidePoweredByHelp": "Odstranite navedbo Epix iz nog galerij za popolnoma white-label izkušnjo",
+    "hidePoweredBy": "Skrij oznako »Powered by PicPeak«",
+    "hidePoweredByHelp": "Odstranite navedbo PicPeak iz nog galerij za popolnoma white-label izkušnjo",
     "logoCustomization": "Prilagoditev logotipa",
     "changeLogo": "Spremeni logotip",
     "logoSizeSmall": "Majhen (32 px)",
@@ -4115,7 +4356,7 @@
       "upToDate": "Uporabljate najnovejšo različico",
       "updateNow": "Posodobi zdaj",
       "updateDialog": {
-        "title": "Posodobi Epix",
+        "title": "Posodobi PicPeak",
         "detectedEnv": "Zaznano okolje",
         "beforeUpdating": "Pred posodobitvijo:",
         "updateCommands": "Ukazi za posodobitev:",
@@ -4983,7 +5224,7 @@
     "viewReleaseNotes": "Ogled opomb ob izdaji na GitHubu",
     "expandSidebar": "Razširi stransko vrstico",
     "collapseSidebar": "Strni stransko vrstico",
-    "viewOnGithub": "Odpri Epix na GitHubu",
+    "viewOnGithub": "Odpri PicPeak na GitHubu",
     "tags": {
       "title": "Samodejne oznake",
       "subtitle": "Označite fotografije glede na to, kaj prikazujejo, da lahko gostje galerijo filtrirajo po prizorih.",
@@ -6321,10 +6562,10 @@
     "decisionUndecided": "Neodločeno"
   },
   "setup": {
-    "title": "Dobrodošli v Epixu",
+    "title": "Dobrodošli v PicPeaku",
     "tokenStepSubtitle": "Najprej vnesite enkratni žeton za nastavitev",
     "accountStepSubtitle": "Zdaj ustvarite svoj skrbniški račun",
-    "usageSubtitle": "Kako boste uporabljali Epix?",
+    "usageSubtitle": "Kako boste uporabljali PicPeak?",
     "usageAlwaysOn": "Galerije, analitika in upravljanje uporabnikov so vedno vključeni. Spodaj izberite dodatke — kadar koli jih lahko spremenite v Nastavitvah.",
     "usageGroupCrm": "Upravljanje strank",
     "usageGroupAccounting": "Računovodstvo",
@@ -6334,7 +6575,7 @@
     "finish": "Dokončaj nastavitev",
     "featuresSaveFailed": "Izbranih funkcij ni bilo mogoče shraniti — pozneje jih lahko nastavite v Nastavitve → Funkcije.",
     "restoreStepSubtitle": "Obnovi iz varnostne kopije",
-    "restoreEntry": "Se selite iz drugega Epixa?",
+    "restoreEntry": "Se selite iz drugega PicPeaka?",
     "restoreEntryHint": "Namesto sveže nastavitve obnovite varnostno kopijo .picpeak.",
     "restoreIntro": "Naložite varnostno kopijo .picpeak, da klonirate drugo namestitev v to. Zamenja vse razen računa, ki ste ga pravkar ustvarili.",
     "config": {
@@ -6363,7 +6604,7 @@
       "finish": "Dokončaj nastavitev",
       "saveFailed": "Nekaterih nastavitev ni bilo mogoče shraniti — preverite spodnje vrednosti ali uporabite »Za zdaj preskoči« in dokončajte v Nastavitvah.",
       "siteUrl": "Javni naslov",
-      "siteUrlHint": "Naslov, na katerem bodo stranke dostopale do te galerije. Vnaprej je izpolnjen z naslovom, ki ste ga pravkar odprli — spremenite ga, če boste Epix postavili za domeno ali reverse proxy. Kadar koli ga lahko posodobite v Nastavitve → Splošno.",
+      "siteUrlHint": "Naslov, na katerem bodo stranke dostopale do te galerije. Vnaprej je izpolnjen z naslovom, ki ste ga pravkar odprli — spremenite ga, če boste PicPeak postavili za domeno ali reverse proxy. Kadar koli ga lahko posodobite v Nastavitve → Splošno.",
       "siteUrlInvalid": "Vnesite celoten naslov z http:// ali https://, na primer https://gallery.example.com",
       "siteUrlRejected": "Strežnik je ta naslov zavrnil. Uporabite celoten izvor, na primer https://gallery.example.com ali http://192.168.1.50:3000.",
       "fromEmailRequiredPlaceholder": "Naslov pošiljatelja (obvezno)",
@@ -6387,11 +6628,11 @@
     },
     "usageReporting": {
       "subtitle": "Še ena stvar",
-      "intro": "Pomagajte oblikovati Epix z neobveznimi poročili o uporabi izdelka. Poročila uporabljajo psevdonimiziran ID namestitve; pred odločitvijo natančno preglejte, kaj se deli.",
+      "intro": "Pomagajte oblikovati PicPeak z neobveznimi poročili o uporabi izdelka. Poročila uporabljajo psevdonimiziran ID namestitve; pred odločitvijo natančno preglejte, kaj se deli.",
       "oneWayTitle": "Poročanje ostaja pod vašim nadzorom",
-      "oneWayDesc": "Epix pošilja podpisana poročila o uporabi. Ta kanal ne more izvajati ukazov v vaši namestitvi. Fotografije, imena strank, e-poštni naslovi in sledenje obiskovalcem galerij niso vključeni.",
+      "oneWayDesc": "PicPeak pošilja podpisana poročila o uporabi. Ta kanal ne more izvajati ukazov v vaši namestitvi. Fotografije, imena strank, e-poštni naslovi in sledenje obiskovalcem galerij niso vključeni.",
       "mutualTitle": "Oglejte si, kaj uporabljajo drugi",
-      "mutualDesc": "Sodelujoči lahko pregledajo skupne kombinacije funkcij ter skupno število galerij/fotografij, tudi skupine z enim članom. Razkritje privolitve pojasnjuje celoten obseg.",
+      "mutualDesc": "Udeleženci vidijo agregirane kombinacije funkcij in seštevke namestitev, samo za skupine vsaj petih namestitev; vzdrževalec vidi vsako psevdonimizirano poročilo. Razkritje soglasja pojasnjuje celoten obseg.",
       "feedbackTitle": "Delite povratne informacije neposredno",
       "feedbackDesc": "Pošljite kratke povratne informacije ali predloge funkcij neposredno vzdrževalcu kar iz Nastavitev.",
       "enable": "Da, sodeloval/-a bom",
@@ -6401,15 +6642,15 @@
     },
     "community": {
       "subtitle": "Vse je pripravljeno",
-      "mission": "Epix obstaja zato, da lahko fotografi sami upravljajo svoje galerije in podatke strank — na lastnem strežniku, brez mesečnih stroškov SaaS. Hvala, ker ga preizkušate.",
+      "mission": "PicPeak obstaja zato, da lahko fotografi sami upravljajo svoje galerije in podatke strank — na lastnem strežniku, brez mesečnih stroškov SaaS. Hvala, ker ga preizkušate.",
       "bugTitle": "Ste našli napako?",
       "bugDesc": "Odprite issue in pogledali bomo.",
       "featureTitle": "Želite novo funkcijo?",
-      "featureDesc": "Povejte nam, kaj bi Epix naredilo boljši za vas.",
+      "featureDesc": "Povejte nam, kaj bi PicPeak naredilo boljši za vas.",
       "starTitle": "Vam je všeč? Povejte naprej",
       "starDesc": "Povejte drugim fotografom, delite ga in projektu dodajte zvezdico na GitHubu.",
       "supportTitle": "Podprite razvoj",
-      "supportDesc": "Neobvezno — častite mi kavo in pomagajte, da se razvoj Epixa nadaljuje.",
+      "supportDesc": "Neobvezno — častite mi kavo in pomagajte, da se razvoj PicPeaka nadaljuje.",
       "finish": "Dokončaj → Nadzorna plošča"
     },
     "stepOf": "Korak {{current}} od {{total}}",
@@ -6645,7 +6886,8 @@
     "captureDateOldest": "Datum zajema (najprej najstarejše)",
     "filenameAZ": "Ime datoteke (A-Z)",
     "filenameZA": "Ime datoteke (Z-A)",
-    "dateTaken": "Datum zajema"
+    "dateTaken": "Datum zajema",
+    "photographersOrder": "Fotografov vrstni red"
   },
   "highlights": {
     "mode": "Izpostavljene fotografije",
@@ -6789,6 +7031,19 @@
       "skippedOnShow_two": "{{count}} fotografiji čakata na pregled in ostaneta skriti do odobritve",
       "skippedOnShow_few": "{{count}} fotografije čakajo na pregled in ostanejo skrite do odobritve",
       "skippedOnShow_other": "{{count}} fotografij čaka na pregled in ostane skritih do odobritve"
+    },
+    "categoriesOfPhoto": "Kategorije te fotografije",
+    "moreCategories": "Še {{count}} kategorij",
+    "categoryMode": {
+      "legend": "Kaj narediti",
+      "set": "Zamenjaj njihove kategorije",
+      "add": "Dodaj kategorijo",
+      "remove": "Odstrani kategorijo",
+      "addConfirm": "Dodaj kategorijo",
+      "removeConfirm": "Odstrani kategorijo",
+      "added": "{{category}} dodana {{count}} fotografijam",
+      "removed": "{{category}} odstranjena s {{count}} fotografij",
+      "title": "Kategorije {{count}} fotografij"
     }
   },
   "customer": {
@@ -8188,7 +8443,7 @@
     }
   },
   "ledger": {
-    "intro": "Uporablja se samo za pripravo izvoza za fiduciarja — Epix ne vodi dvostavnega knjigovodstva. Privzeti kontni načrt in kode DDV sledijo švicarskemu/lihtenštajnskemu okviru KMU-Kontenrahmen; prilagodite jih nastavitvam svojega fiduciarja.",
+    "intro": "Uporablja se samo za pripravo izvoza za fiduciarja — PicPeak ne vodi dvostavnega knjigovodstva. Privzeti kontni načrt in kode DDV sledijo švicarskemu/lihtenštajnskemu okviru KMU-Kontenrahmen; prilagodite jih nastavitvam svojega fiduciarja.",
     "settingsSaved": "Preslikave shranjene.",
     "saveDefaults": "Shrani preslikave",
     "accountType": {
@@ -8814,7 +9069,7 @@
     },
     "import": "Uvozi zgodovinski račun",
     "importTitle": "Uvozi zgodovinski račun",
-    "importHelp": "Priložite PDF iz prejšnjega sistema za izdajanje računov. Stranka v svojem portalu vidi ta izvirni dokument — Epix ga ne ustvari znova.",
+    "importHelp": "Priložite PDF iz prejšnjega sistema za izdajanje računov. Stranka v svojem portalu vidi ta izvirni dokument — PicPeak ga ne ustvari znova.",
     "importedToast": "Račun uvožen.",
     "importError": "Uvoz ni uspel",
     "importing": "Uvažanje…",
@@ -8990,7 +9245,7 @@
     },
     "qrDisclaimer": {
       "title": "QR-račun / bančni podatki — preverite pred uporabo v produkciji",
-      "body": "Epix je odprtokoden. QR-kodo in blok IBAN izrišemo iz vrednosti, ki ste jih vnesli — ne preverjamo njihove pravilnosti. Pred pošiljanjem pravih računov natisnite preizkusni račun in ga optično preberite z aplikacijo svoje banke. Ne odgovarjamo za napake, ki nastanejo zaradi pošiljanja računa z napačnimi podatki."
+      "body": "PicPeak je odprtokoden. QR-kodo in blok IBAN izrišemo iz vrednosti, ki ste jih vnesli — ne preverjamo njihove pravilnosti. Pred pošiljanjem pravih računov natisnite preizkusni račun in ga optično preberite z aplikacijo svoje banke. Ne odgovarjamo za napake, ki nastanejo zaradi pošiljanja računa z napačnimi podatki."
     },
     "logoUploadedToast": "Logotip PDF naložen.",
     "logoConfirmClear": "Odstranim logotip PDF? Upodabljalnik bo uporabil logotip iz Blagovne znamke, če je nastavljen.",
@@ -9604,7 +9859,7 @@
       "outro": "Zaključno besedilo (neobvezno)",
       "saveError": "Shranjevanje ni uspelo",
       "savedToast": "Pogodba shranjena.",
-      "schriftformWarning": "Vrsta podpisa: preprost elektronski podpis (SES). Zadostuje za običajne fotografske pogodbe v CH / DE / AT / FL. NE zadostuje za dokumente, za katere zakon zahteva Schriftform / form qualifiée: Bürgschaft (DE § 766 BGB), Verbraucherdarlehensvertrag (DE § 492 BGB), befristete Arbeitsverträge (DE § 14 Abs. 4 TzBfG) in podobno. Zanje je potreben kvalificiran elektronski podpis (QES) ponudnika storitev zaupanja — Epix ne zagotavlja QES.",
+      "schriftformWarning": "Vrsta podpisa: preprost elektronski podpis (SES). Zadostuje za običajne fotografske pogodbe v CH / DE / AT / FL. NE zadostuje za dokumente, za katere zakon zahteva Schriftform / form qualifiée: Bürgschaft (DE § 766 BGB), Verbraucherdarlehensvertrag (DE § 492 BGB), befristete Arbeitsverträge (DE § 14 Abs. 4 TzBfG) in podobno. Zanje je potreben kvalificiran elektronski podpis (QES) ponudnika storitev zaupanja — PicPeak ne zagotavlja QES.",
       "searchCustomer": "Išči po e-pošti …",
       "systemBadge": "Sistem",
       "titleField": "Naslov pogodbe",
@@ -9627,7 +9882,7 @@
       "hideInactive": "Skrij neaktivne",
       "disclaimerTitle": "Samo primeri — naj jih pregleda vaš pravnik",
       "disclaimerLink": "Preberite pravno obvestilo CRM",
-      "disclaimerBody": "Prednastavljene »sistemske« sklope je napisal vzdrževalec Epix, ne pravnik. Namenjeni so samo kot izhodišče — vsak sklop, ki ga nameravate poslati, preglejte in prilagodite skupaj s svojim pravnikom. Spremembe sistemskih sklopov se ohranijo; začetno besedilo na mestu zamenjajte z različico, ki jo je pregledal pravnik.",
+      "disclaimerBody": "Prednastavljene »sistemske« sklope je napisal vzdrževalec PicPeak, ne pravnik. Namenjeni so samo kot izhodišče — vsak sklop, ki ga nameravate poslati, preglejte in prilagodite skupaj s svojim pravnikom. Spremembe sistemskih sklopov se ohranijo; začetno besedilo na mestu zamenjajte z različico, ki jo je pregledal pravnik.",
       "sidebarHeading": "Sklopi",
       "new": "Nov sklop",
       "systemBadge": "Sistem",
@@ -9658,6 +9913,20 @@
         "calloutTitle": "Samodejno ustvarjena tabela sledi besedilu",
         "calloutBody": "Ko je ta sklop vključen v pogodbo, ustvarjeno iz ponudbe, PDF takoj za zgornjim besedilom vstavi pravo tabelo postavk izvorne ponudbe (#, Opis, Količina, Enota, Skupaj). Podpostavke so zamaknjene in označene z ↳. Pogodbe brez izvorne ponudbe tabelo izpustijo in prikažejo samo besedilo.",
         "previewExample": "Primer izpisa:"
+      },
+      "systemNames": {
+        "basics_service": "Predmet pogodbe (foto/video)",
+        "image_rights_private": "Pravice do posnetkov — zasebna uporaba",
+        "image_rights_commercial": "Pravice do posnetkov — komercialna uporaba",
+        "model_release_private": "Soglasje modela / osebnostne pravice — zasebno",
+        "model_release_commercial": "Soglasje modela — komercialno",
+        "model_release_minors": "Fotografiranje mladoletnikov",
+        "dsgvo_data_protection": "Varstvo podatkov (GDPR)",
+        "payment_terms_reference": "Plačilni pogoji (sklic)",
+        "cancellation_tiered": "Pravila odpovedi (stopenjska)",
+        "nda_mutual": "Zaupnost (vzajemna)",
+        "closing_jurisdiction_ch": "Končne določbe (švicarsko pravo)",
+        "closing_jurisdiction_de": "Končne določbe (nemško pravo)"
       }
     },
     "templates": {

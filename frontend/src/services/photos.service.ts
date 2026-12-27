@@ -4,6 +4,7 @@ import { parseContentDispositionFilename } from '../utils/contentDisposition';
 import { uploadMultipartBudget } from '../utils/uploadMultipartBudget';
 import { formatBytes } from '../utils/formatBytes';
 import { saveBlob } from '../utils/saveBlob';
+import { uploadFileInChunks } from './guestChunkedUpload';
 
 // The photo copy never had 'TB'; keep its list so the output stays the same.
 const PHOTO_BYTE_UNITS = ['Bytes', 'KB', 'MB', 'GB'] as const;
@@ -25,9 +26,14 @@ export interface AdminPhoto {
   type: string;
   category_id: number | string | null;
   category_name: string | null;
+  // Every filter category, primary first (issue 2742); just the primary
+  // while several categories per photo are off.
+  category_ids?: number[];
   category_slug: string | null;
   size: number;
   uploaded_at: string;
+  // The photographer's order (Arrange photos); null: not arranged.
+  sort_order?: number | null;
   // The camera clock, 'YYYY-MM-DDTHH:MM:SS' with no zone (issue 1739); null
   // when the photo carries no capture date. Format with formatWallClock.
   captured_at_local?: string | null;
@@ -229,8 +235,11 @@ export interface PhotoCreditSummary {
   none: number;
 }
 
-/** Sort keys of the admin photo list. `date` is the upload date. */
-export type PhotoSortKey = 'date' | 'name' | 'size' | 'rating' | 'capture_date' | 'likes' | 'favorites' | 'downloads';
+/**
+ * Sort keys of the admin photo list. `date` is the upload date; `custom` the
+ * photographer's order (one direction, like the gallery).
+ */
+export type PhotoSortKey = 'date' | 'name' | 'size' | 'rating' | 'capture_date' | 'likes' | 'favorites' | 'downloads' | 'custom';
 
 /**
  * Folder filter of the admin photo list (issue 1786): `root` = photos in no
@@ -281,6 +290,11 @@ export interface PhotoFilters {
 export interface UploadPlacement {
   /** Filter category for every file of the batch. */
   categoryId?: number | null;
+  /**
+   * Several categories for every file (issue 2742): the first is the primary
+   * (also sent as category_id), the rest extras. Sent only when more than one.
+   */
+  categoryIds?: number[];
   /** Target folder; null/absent = gallery root. */
   folderId?: number | null;
   /** Open folder request the batch waits on (the server parks it in the request's fallback folder). */
@@ -297,8 +311,9 @@ export type FolderPlacement = Omit<UploadPlacement, 'categoryId'>;
  * (as before); the folder fields only when set, so a plain upload's body is
  * unchanged.
  */
-export function uploadPlacementBody(placement: UploadPlacement): Record<string, number | boolean | null> {
-  const body: Record<string, number | boolean | null> = { category_id: placement.categoryId ?? null };
+export function uploadPlacementBody(placement: UploadPlacement): Record<string, number | boolean | null | number[]> {
+  const body: Record<string, number | boolean | null | number[]> = { category_id: placement.categoryId ?? null };
+  if (placement.categoryIds && placement.categoryIds.length > 1) body.category_ids = placement.categoryIds;
   if (placement.folderId) body.folder_id = placement.folderId;
   if (placement.folderRequestId) body.folder_request_id = placement.folderRequestId;
   if (placement.firstLook) body.first_look = true;
@@ -308,6 +323,7 @@ export function uploadPlacementBody(placement: UploadPlacement): Record<string, 
 /** The same fields on a multipart upload; only the ones that are set. */
 export function appendUploadPlacement(formData: FormData, placement: UploadPlacement): void {
   if (placement.categoryId) formData.append('category_id', placement.categoryId.toString());
+  if (placement.categoryIds && placement.categoryIds.length > 1) formData.append('category_ids', JSON.stringify(placement.categoryIds));
   if (placement.folderId) formData.append('folder_id', placement.folderId.toString());
   if (placement.folderRequestId) formData.append('folder_request_id', placement.folderRequestId.toString());
   if (placement.firstLook) formData.append('first_look', 'true');
@@ -458,6 +474,22 @@ class PhotosService {
     return response.data;
   }
 
+  /**
+   * Arrange photos: save the photographer's order for these photos (all of
+   * the gallery or one category). They keep the slots they hold, refilled in
+   * this order; the gallery then defaults to "Photographer's order".
+   */
+  /**
+   * Save the photographer's order. `makeDefault` (needs events.edit) also
+   * makes it the gallery's default sort; otherwise the default is left alone.
+   */
+  async savePhotoOrder(eventId: number, photoIds: number[], makeDefault = false): Promise<{
+    updated: number; total: number; default_photo_sort?: string | null; defaultChanged?: boolean;
+  }> {
+    const response = await api.put(`/admin/photos/${eventId}/photos/order`, { photoIds, makeDefault });
+    return response.data;
+  }
+
   /** The gallery's trash (issue 1733): deleted photos that can still be restored. */
   async getTrash(eventId: number): Promise<PhotoTrash> {
     const response = await api.get(`/admin/events/${eventId}/photos/trash`);
@@ -502,6 +534,20 @@ class PhotosService {
   async updatePhotoPrice(eventId: number, photoId: number, photoPrice: number | null): Promise<AdminPhoto> {
     const response = await api.patch(`/admin/events/${eventId}/photos/${photoId}`, { photo_price: photoPrice });
     return response.data.photo;
+  }
+
+  /** Several categories at once (issue 2742): the first is the primary one. */
+  async updatePhotoCategories(eventId: number, photoId: number, categoryIds: number[]): Promise<AdminPhoto> {
+    const response = await api.patch(`/admin/events/${eventId}/photos/${photoId}`, { category_ids: categoryIds });
+    return response.data.photo;
+  }
+
+  /** Add one category to the photos, or take it off, keeping their others (issue 2742). */
+  async changePhotosCategory(eventId: number, photoIds: number[], op: 'add' | 'remove', categoryId: number): Promise<void> {
+    await api.post(`/admin/events/${eventId}/photos/bulk-update`, {
+      photoIds,
+      updates: op === 'add' ? { add_category_id: categoryId } : { remove_category_id: categoryId },
+    });
   }
 
   async updatePhotosCategory(eventId: number, photoIds: number[], categoryId: number | null): Promise<void> {
@@ -637,42 +683,28 @@ class PhotosService {
     categoryId?: number | null,
     onProgress?: (progress: number) => void,
     folder: FolderPlacement = {},
-    detectDuplicates = false
+    detectDuplicates = false,
+    signal?: AbortSignal
   ): Promise<AdminPhoto[]> {
-    // Initialize upload
-    const { uploadId, expectedChunks } = await this.initChunkedUpload(
-      eventId,
-      file.name,
-      file.size,
-      file.type
+    const completeFields = {
+      ...uploadPlacementBody({ ...folder, categoryId }),
+      ...(detectDuplicates ? { detect_duplicates: true } : {}),
+    };
+    const response = await uploadFileInChunks<{ success: boolean; uploaded: number; photos: AdminPhoto[] }>(
+      `/admin/photos/${eventId}`,
+      file,
+      {
+        initFields: { mimeType: file.type },
+        completeFields,
+        signal,
+        // Admin photo uploads run in UploadSessionContext across routes; keep
+        // them out of the transfer pages' global "connection interrupted" note.
+        trackInterruption: false,
+        // Floored: 100 means every byte is out, not 99.5 % of a large file.
+        onBytes: (sent) => onProgress?.(file.size ? Math.floor((sent / file.size) * 100) : 100),
+      }
     );
-
-    try {
-      // Upload chunks
-      for (let i = 0; i < expectedChunks; i++) {
-        const start = i * this.CHUNK_SIZE;
-        const end = Math.min(start + this.CHUNK_SIZE, file.size);
-        const chunk = file.slice(start, end);
-
-        const result = await this.uploadChunk(eventId, uploadId, i, chunk);
-
-        if (onProgress) {
-          onProgress(result.progress);
-        }
-      }
-
-      // Complete upload
-      const result = await this.completeChunkedUpload(eventId, uploadId, categoryId, folder, detectDuplicates);
-      return result.photos;
-    } catch (error) {
-      // Abort on error
-      try {
-        await this.abortChunkedUpload(eventId, uploadId);
-      } catch (abortError) {
-        console.error('Failed to abort upload:', abortError);
-      }
-      throw error;
-    }
+    return response.data.photos;
   }
 
   // Check if file should use chunked upload (default > 95MB Cloudflare-safe batch).

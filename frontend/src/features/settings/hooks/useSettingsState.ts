@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { NEW_GALLERY_PHOTO_SORTS } from '../../../constants/photoSort';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +17,33 @@ const lightboxMaxZoomPercent = (value: unknown): number => {
   return Number.isInteger(percent) && percent >= 100 && percent <= 1000 ? percent : 100;
 };
 export const MAX_FILES_PER_UPLOAD_LIMIT = 2000;
+
+function useSettingsSaveMutation(
+  mutationFn: () => Promise<unknown>,
+  {
+    invalidate = [],
+    onError,
+  }: {
+    invalidate?: string[];
+    onError?: (error: unknown) => void;
+  } = {}
+) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      toast.success(t('toast.settingsSaved'));
+      queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
+      for (const key of invalidate) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
+    },
+    onError: onError ?? (() => {
+      toast.error(t('toast.saveError'));
+    }),
+  });
+}
 
 export interface GeneralSettings {
   site_url: string;
@@ -153,11 +181,15 @@ export interface EventSettings {
   event_default_keybind_mode: 'colors' | 'lightroom';
   // Download limit for new events (issue 1560). 0 = unlimited.
   event_default_download_limit: number;
+  // Photo order for new galleries.
+  event_default_photo_sort: string;
   // Uploader names for new galleries (#1561).
   event_default_guest_name_mode: GuestNameMode;
   event_default_show_credits_to_guests: boolean;
   // First-visit walkthrough for new galleries (issue 2551).
   event_default_walkthrough_enabled: boolean;
+  // Share button in the gallery header, for new galleries.
+  event_default_allow_sharing: boolean;
   // Folders + two-stage delivery (issues 1786, 1562).
   event_default_folder_structure: boolean;
   event_default_delivery_days: number;
@@ -293,11 +325,15 @@ const eventFromSettings = (settings: Record<string, any>): EventSettings => ({
   event_default_download_limit: Number(settings.event_default_download_limit) > 0
     ? Number(settings.event_default_download_limit)
     : 0,
+  event_default_photo_sort: NEW_GALLERY_PHOTO_SORTS.includes(settings.event_default_photo_sort)
+    ? settings.event_default_photo_sort
+    : 'upload_date_desc',
   event_default_guest_name_mode: ['optional', 'required'].includes(settings.event_default_guest_name_mode)
     ? settings.event_default_guest_name_mode
     : 'off',
   event_default_show_credits_to_guests: toBoolean(settings.event_default_show_credits_to_guests, false),
   event_default_walkthrough_enabled: toBoolean(settings.event_default_walkthrough_enabled, false),
+  event_default_allow_sharing: toBoolean(settings.event_default_allow_sharing, false),
   // Fallbacks mirror the backend (eventCreationService, deliveryService,
   // folderTreeService.getFirstLookKeywords).
   event_default_folder_structure: toBoolean(settings.event_default_folder_structure, true),
@@ -452,130 +488,91 @@ export function useSettingsState() {
   }, [settings, overrideDirty]);
 
   // Mutations
-  const saveGeneralMutation = useMutation({
-    mutationFn: async () => {
-      const settingsData: Record<string, unknown> = {};
-      Object.entries(generalSettings).forEach(([key, value]) => {
-        // `site_url_env_pinned` is derived server-side and stripped there, and
-        // while it IS pinned the field shows the *effective* env value rather
-        // than the stored setting — reposting that would look like a genuine
-        // change to a protected key and 403 an admin who holds settings.edit
-        // but not settings.domains, even though they changed nothing. The
-        // backend's no-op round-trip allowance only covers the stored value,
-        // so don't send the key at all while it's read-only (#1104).
-        if (key === 'site_url_env_pinned' || key === 'site_url_stored') return;
-        if (key === 'site_url' && generalSettings.site_url_env_pinned) return;
-        // Unchanged is a no-op, so don't send it. The backend allows a no-op
-        // round-trip of a protected key precisely so a settings.edit admin
-        // without settings.domains can save unrelated General settings — but
-        // that only helps if the request gets made, and an untouched value
-        // that predates the #1104 validation would otherwise be blocked in
-        // the tab before it ever left the browser.
-        if (key === 'site_url' && value === generalSettings.site_url_stored) return;
-        settingsData[`general_${key}`] = value;
-      });
-      return settingsService.updateSettings(settingsData);
-    },
-    onSuccess: () => {
-      toast.success(t('toast.settingsSaved'));
-      queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
-      // Passkeys are bound to the site URL saved here.
-      queryClient.invalidateQueries({ queryKey: ['admin-passkeys'] });
-      // The event-code switch (issue 2495) is read through the public settings.
-      queryClient.invalidateQueries({ queryKey: ['public-settings'] });
-    },
-    onError: () => {
-      toast.error(t('toast.saveError'));
-    }
+  const saveGeneralMutation = useSettingsSaveMutation(async () => {
+    const settingsData: Record<string, unknown> = {};
+    Object.entries(generalSettings).forEach(([key, value]) => {
+      // `site_url_env_pinned` is derived server-side and stripped there, and
+      // while it IS pinned the field shows the *effective* env value rather
+      // than the stored setting — reposting that would look like a genuine
+      // change to a protected key and 403 an admin who holds settings.edit
+      // but not settings.domains, even though they changed nothing. The
+      // backend's no-op round-trip allowance only covers the stored value,
+      // so don't send the key at all while it's read-only (#1104).
+      if (key === 'site_url_env_pinned' || key === 'site_url_stored') return;
+      if (key === 'site_url' && generalSettings.site_url_env_pinned) return;
+      // Unchanged is a no-op, so don't send it. The backend allows a no-op
+      // round-trip of a protected key precisely so a settings.edit admin
+      // without settings.domains can save unrelated General settings — but
+      // that only helps if the request gets made, and an untouched value
+      // that predates the #1104 validation would otherwise be blocked in
+      // the tab before it ever left the browser.
+      if (key === 'site_url' && value === generalSettings.site_url_stored) return;
+      settingsData[`general_${key}`] = value;
+    });
+    return settingsService.updateSettings(settingsData);
+  }, {
+    // Passkeys are bound to the site URL saved here; the event-code switch
+    // (issue 2495) is read through the public settings.
+    invalidate: ['admin-passkeys', 'public-settings'],
   });
 
-  const saveSecurityMutation = useMutation({
-    mutationFn: async () => {
-      const settingsData: Record<string, unknown> = {};
-      Object.entries(securitySettings).forEach(([key, value]) => {
-        settingsData[`security_${key}`] = value;
-      });
-      // Nothing is written until the limiter values pass the same ranges the
-      // route enforces, and the limiter goes first: a 400 from its route
-      // would otherwise land after the password/session settings were
-      // already persisted, a half-applied save reported as failed (#1337).
-      if (validateRateLimitSettings(rateLimitSettings)) throw new Error('RATE_LIMIT_INVALID');
-      await settingsService.updateRateLimit(rateLimitSettings);
-      await settingsService.updateSettings(settingsData);
-    },
-    onSuccess: () => {
-      toast.success(t('toast.settingsSaved'));
-      queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
-      // the event page's "Show password" availability follows this tab (#1271)
-      queryClient.invalidateQueries({ queryKey: ['admin-event-password-status'] });
-    },
+  const saveSecurityMutation = useSettingsSaveMutation(async () => {
+    const settingsData: Record<string, unknown> = {};
+    Object.entries(securitySettings).forEach(([key, value]) => {
+      settingsData[`security_${key}`] = value;
+    });
+    // Nothing is written until the limiter values pass the same ranges the
+    // route enforces, and the limiter goes first: a 400 from its route
+    // would otherwise land after the password/session settings were
+    // already persisted, a half-applied save reported as failed (#1337).
+    if (validateRateLimitSettings(rateLimitSettings)) throw new Error('RATE_LIMIT_INVALID');
+    await settingsService.updateRateLimit(rateLimitSettings);
+    await settingsService.updateSettings(settingsData);
+  }, {
+    // the event page's "Show password" availability follows this tab (#1271)
+    invalidate: ['admin-event-password-status'],
     onError: (error: unknown) => {
       toast.error(t(error instanceof Error && error.message === 'RATE_LIMIT_INVALID'
         ? 'settings.security.rateLimitInvalid'
         : 'toast.saveError'));
-    }
+    },
   });
 
-  const saveAnalyticsMutation = useMutation({
-    mutationFn: async () => {
-      const settingsData: Record<string, unknown> = {};
-      Object.entries(analyticsSettings).forEach(([key, value]) => {
-        // API keys (Umami / Rybbit) are returned masked as `••••••••` on
-        // GET so they don't leak in the response body. Don't re-save the
-        // sentinel — silently preserve whatever's already stored.
-        if (key === 'custom_head_html') return;
-        if ((key === 'umami_api_key' || key === 'rybbit_api_key') && value === '••••••••') return;
-        settingsData[`analytics_${key}`] = value;
-      });
-      // Keep the legacy `analytics_umami_enabled` flag in sync with the
-      // new `tracker_provider` switch so back-compat consumers (publicSettings
-      // surface, embedded Umami iframe) keep working when provider !== 'umami'.
-      settingsData.analytics_umami_enabled = analyticsSettings.tracker_provider === 'umami';
-      return settingsService.updateSettings(settingsData);
-    },
-    onSuccess: () => {
-      toast.success(t('toast.settingsSaved'));
-      queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
-    },
-    onError: () => {
-      toast.error(t('toast.saveError'));
-    }
+  const saveAnalyticsMutation = useSettingsSaveMutation(async () => {
+    const settingsData: Record<string, unknown> = {};
+    Object.entries(analyticsSettings).forEach(([key, value]) => {
+      // API keys (Umami / Rybbit) are returned masked as `••••••••` on
+      // GET so they don't leak in the response body. Don't re-save the
+      // sentinel — silently preserve whatever's already stored.
+      if (key === 'custom_head_html') return;
+      if ((key === 'umami_api_key' || key === 'rybbit_api_key') && value === '••••••••') return;
+      settingsData[`analytics_${key}`] = value;
+    });
+    // Keep the legacy `analytics_umami_enabled` flag in sync with the
+    // new `tracker_provider` switch so back-compat consumers (publicSettings
+    // surface, embedded Umami iframe) keep working when provider !== 'umami'.
+    settingsData.analytics_umami_enabled = analyticsSettings.tracker_provider === 'umami';
+    return settingsService.updateSettings(settingsData);
   });
 
-  const saveSeoMutation = useMutation({
-    mutationFn: async () => {
-      const settingsData: Record<string, unknown> = {};
-      Object.entries(seoSettings).forEach(([key, value]) => {
-        settingsData[`seo_${key}`] = value;
-      });
-      return settingsService.updateSettings(settingsData);
-    },
-    onSuccess: () => {
-      toast.success(t('toast.settingsSaved'));
-      queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
-      queryClient.invalidateQueries({ queryKey: ['public-settings'] });
-    },
-    onError: () => {
-      toast.error(t('toast.saveError'));
-    }
+  const saveSeoMutation = useSettingsSaveMutation(async () => {
+    const settingsData: Record<string, unknown> = {};
+    Object.entries(seoSettings).forEach(([key, value]) => {
+      settingsData[`seo_${key}`] = value;
+    });
+    return settingsService.updateSettings(settingsData);
+  }, {
+    invalidate: ['public-settings'],
   });
 
-  const saveEventSettingsMutation = useMutation({
-    mutationFn: async () => {
-      const settingsData: Record<string, unknown> = {};
-      Object.entries(eventSettings).forEach(([key, value]) => {
-        settingsData[key] = value;
-      });
-      return settingsService.updateSettings(settingsData);
-    },
-    onSuccess: () => {
-      toast.success(t('toast.settingsSaved'));
-      queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
-      queryClient.invalidateQueries({ queryKey: ['public-settings'] });
-    },
-    onError: () => {
-      toast.error(t('toast.saveError'));
-    }
+  const saveEventSettingsMutation = useSettingsSaveMutation(async () => {
+    const settingsData: Record<string, unknown> = {};
+    Object.entries(eventSettings).forEach(([key, value]) => {
+      settingsData[key] = value;
+    });
+    return settingsService.updateSettings(settingsData);
+  }, {
+    invalidate: ['public-settings'],
   });
 
   const updateAdminProfileMutation = useMutation({

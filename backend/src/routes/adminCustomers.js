@@ -83,6 +83,10 @@ function transformCustomer(c) {
     marketingOptOut: c.marketing_opt_out === true || c.marketing_opt_out === 1
       || c.marketing_opt_out === '1',
     marketingOptOutAt: c.marketing_opt_out_at || null,
+    // WhatsApp consent (migration 394). Opt-IN: false (default) means
+    // nothing is sent to this customer by WhatsApp.
+    whatsappOptIn: c.whatsapp_opt_in === true || c.whatsapp_opt_in === 1 || c.whatsapp_opt_in === '1',
+    whatsappOptInAt: c.whatsapp_opt_in_at || null,
     // Passive customers (admin-only, no portal access) are identified
     // by a null password_hash. We never expose the hash itself —
     // this boolean is the only thing the frontend ever sees, and it
@@ -390,6 +394,7 @@ router.post('/invite', [
   body('prefill.city').optional({ nullable: true }).isString().isLength({ max: 120 }),
   body('prefill.state').optional({ nullable: true }).isString().isLength({ max: 120 }),
   body('prefill.country_code').optional({ values: 'falsy' }).isLength({ min: 2, max: 2 }).isAlpha().withMessage('country_code must be a 2-letter ISO code').customSanitizer((v) => (v || '').toUpperCase()),
+  body('prefill.customer_kind').optional({ nullable: true }).isIn(['business', 'consumer']),
   // Per-customer preferred language. Drives portal UI + quote/invoice
   // PDF locale. Defaults at insert time to the business profile's
   // default_locale when the admin doesn't supply one (see
@@ -448,6 +453,7 @@ router.post('/', [
   body('prefill.country_code').optional({ values: 'falsy' }).isLength({ min: 2, max: 2 }).isAlpha().withMessage('country_code must be a 2-letter ISO code').customSanitizer((v) => (v || '').toUpperCase()),
   body('prefill.country_name').optional({ nullable: true }).isString().isLength({ max: 120 }),
   body('prefill.preferred_language').optional({ nullable: true }).isString().isLength({ min: 2, max: 8 }),
+  body('prefill.customer_kind').optional({ nullable: true }).isIn(['business', 'consumer']),
   // At least one human-readable identifier so the record isn't a
   // nameless row that's impossible to recognise in lists later.
   body('prefill').custom((prefill) => {
@@ -612,6 +618,8 @@ router.put('/:id', [
   body('notes').optional({ nullable: true }).isString(),
   // Newsletter consent (migration 199, #1264).
   body('marketing_opt_out').optional().isBoolean(),
+  // WhatsApp consent (migration 394).
+  body('whatsapp_opt_in').optional().isBoolean(),
   body('feature_calendar').optional().isBoolean(),
   body('feature_quotes').optional().isBoolean(),
   body('feature_bills').optional().isBoolean(),

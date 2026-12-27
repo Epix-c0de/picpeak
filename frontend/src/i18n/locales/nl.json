@@ -263,7 +263,8 @@
     "largeFileReplaceSkipped": "Vervangen op naam wordt niet ondersteund voor bestanden boven de batchgrootte; upload het bestand zonder vervangen.",
     "capacity": {
       "paused": "Uploaden is even gepauzeerd. Probeer het zo meteen opnieuw."
-    }
+    },
+    "moreCategories": "Ook in deze categorieën"
   },
   "navigation": {
     "dashboard": "Dashboard",
@@ -324,6 +325,7 @@
     "passwordHint": "Het wachtwoord is verstrekt door de organisator van het evenement. Neem contact op als u het niet heeft."
   },
   "gallery": {
+    "studioWebsite": "Website van de studio",
     "selfie": {
       "open": "Mijn foto's vinden met een selfie",
       "title": "Mijn foto's vinden",
@@ -740,6 +742,12 @@
       "fileInstead": "Download bestand in plaats daarvan",
       "body": "Uw download staat klaar. Tik op Bewaar in Foto's en kies dan Bewaar afbeelding in het deelmenu.",
       "tooLarge": "Deze foto's zijn te groot om in één keer in Foto's te bewaren (meer dan 30 MB), dus ze komen als zip. Selecteer er minder om ze in Foto's te bewaren."
+    },
+    "share": {
+      "button": "Delen",
+      "copyLink": "Link kopiëren",
+      "copied": "Link gekopieerd",
+      "email": "E-mail"
     }
   },
   "categories": {
@@ -779,8 +787,12 @@
       "sharedHint": "Een gedeelde categorie: de naam wijzigt u in Instellingen. De vertalingen hier gelden alleen voor deze galerij.",
       "defaultHint": "De naam zoals u die hebt aangemaakt. De vertalingen gelden alleen voor deze galerij.",
       "saved": "Vertalingen van de categorienaam opgeslagen",
-      "saveFailed": "De vertalingen van de categorienaam konden niet worden opgeslagen"
-    }
+      "saveFailed": "De vertalingen van de categorienaam konden niet worden opgeslagen",
+      "folderLabel": "Mapnaam",
+      "folderNames": "Mapnamen in andere talen",
+      "editFolder": "Mapnaam in andere talen"
+    },
+    "foldersSeparateHint": "Mappen beheert u in de mappenbalk van het tabblad Foto's. Categorieën filteren foto's in elke map."
   },
   "eventCode": {
     "title": "Vind je galerij",
@@ -917,7 +929,7 @@
     "categories": "Categorieen",
     "eventInformation": "Evenementinformatie",
     "sourceMode": "Bronmodus",
-    "sourceModeManaged": "Beheerd (uploaden naar Epix)",
+    "sourceModeManaged": "Beheerd (uploaden naar PicPeak)",
     "sourceModeReference": "Verwijzen naar externe map",
     "sourceModeHelp": "Gebruik de beheerde modus voor directe uploads of verwijs naar een gekoppelde /external-media map bij gebruik van lokale opslag.",
     "externalFolder": "Externe map",
@@ -1325,6 +1337,8 @@
     "neutralPhotoLabelsHelp": "Gasten zien “Foto 12 van 84” in plaats van de bestandsnaam van de camera in de volledige weergave, in bijschriften en in tekst voor schermlezers. Downloads houden hun bestandsnamen, en de lijst ‘Bestandsnamen kopiëren’ wordt gasten niet aangeboden. In het beheer staan altijd de bestandsnamen.",
     "walkthroughEnabled": "Rondleiding bij het eerste bezoek tonen",
     "walkthroughEnabledHelp": "Klanten en gasten zien bij hun eerste bezoek een korte rondleiding langs wat deze galerij biedt. Ze kunnen hem overslaan en opnieuw openen met het help-pictogram.",
+    "allowSharing": "Deelknop in de galerij tonen",
+    "allowSharingHelp": "Bezoekers kunnen de gastlink van deze galerij doorgeven: kopiëren, mailen of versturen via het deelmenu van hun telefoon. Wie hem krijgt, opent de galerij als gast, nooit met de toegang van een klant (een galerij met wachtwoord vraagt daar nog steeds om).",
     "welcomeEditor": {
       "lineBreaksPreserved": "Regeleinden blijven behouden in e-mails",
       "preview": "Voorbeeld:"
@@ -1547,7 +1561,7 @@
     },
     "updateNotifications": {
       "title": "Updatemeldingen",
-      "description": "Ontvang e-mailmeldingen wanneer nieuwe versies van Epix beschikbaar zijn.",
+      "description": "Ontvang e-mailmeldingen wanneer nieuwe versies van PicPeak beschikbaar zijn.",
       "enableEmails": "E-mailmeldingen inschakelen",
       "enableEmailsDesc": "Stuur e-mail naar beheerders wanneer een nieuwe versie beschikbaar is",
       "recipients": "E-mailontvangers",
@@ -1614,7 +1628,9 @@
       "deliveryDaysHelp": "Als een eerste selectie start zonder toegezegde datum, is de volledige galerie zoveel dagen na de evenementdatum verschuldigd.",
       "defaultAllowDecisions": "Goedkeuren / afwijzen per foto",
       "defaultWalkthroughEnabled": "Rondleiding bij het eerste bezoek standaard tonen",
-      "defaultWalkthroughEnabledHelp": "Nieuwe galerijen starten met de rondleiding ingeschakeld. Bestaande galerijen houden hun eigen instelling."
+      "defaultWalkthroughEnabledHelp": "Nieuwe galerijen starten met de rondleiding ingeschakeld. Bestaande galerijen houden hun eigen instelling.",
+      "defaultAllowSharing": "Deelknop tonen in nieuwe galerijen",
+      "defaultAllowSharingHelp": "Nieuwe galerijen starten met de deelknop ingeschakeld. Bestaande galerijen houden hun eigen instelling."
     },
     "imageSecurity": {
       "title": "Afbeeldingsbeveiliging",
@@ -1836,8 +1852,8 @@
       },
       "galleries": {
         "title": "Galerijen",
-        "description": "Het kernoppervlak van Epix. Altijd beschikbaar.",
-        "locked": "Galerijen zijn de basis van Epix en kunnen niet worden uitgeschakeld."
+        "description": "Het kernoppervlak van PicPeak. Altijd beschikbaar.",
+        "locked": "Galerijen zijn de basis van PicPeak en kunnen niet worden uitgeschakeld."
       },
       "reminderEmails": {
         "title": "Herinneringsmails",
@@ -1886,6 +1902,15 @@
         "title": "Automatische tags",
         "description": "Tag foto's op scène (ceremonie, taart, dansen, buiten…) zodat gasten een galerij kunnen filteren. Draait op je eigen server in dezelfde optionele ML-container als de gezichtsdetectie, aangevuld met een tagmodel. Tags beschrijven scènes, geen personen. Blijft uit tot je het ook per galerij inschakelt.",
         "lockedSingleContainer": "Niet beschikbaar in de alles-in-één-image. Taggen heeft de aparte ML-container nodig."
+      },
+      "separateFolders": {
+        "title": "Mappen los van categorieën",
+        "description": "Mappen delen een galerij op in een boom waar gasten doorheen navigeren; categorieën filteren foto's over alle mappen heen. Het tabblad Categorieën toont alleen filtercategorieën, en mappen maakt, hernoemt, verplaatst en verwijdert u in de mappenbalk van het tabblad Foto's. Zet dit uit om de schakelaar terug te krijgen die een categorie in een map omzet."
+      },
+      "multiCategory": {
+        "title": "Meerdere categorieën per foto",
+        "description": "Een foto kan in meer dan één categorie zitten, bijvoorbeeld Groepsfoto's en Feest. Gasten kunnen meerdere categoriefilters kiezen en zien de foto's die in al die categorieën zitten. Zet u dit uit, dan houdt elke foto één categorie, de eerste; de andere blijven bewaard.",
+        "requires": "Vereist Mappen los van categorieën."
       }
     },
     "customerSurface": {
@@ -2053,6 +2078,10 @@
     "companyTaglineHelp": "Een korte beschrijving van uw bedrijf",
     "supportEmail": "Support-e-mail",
     "supportEmailHelp": "Contact-e-mail voor gastsupport",
+    "websiteUrl": "Website",
+    "websiteUrlHelp": "Je logo en studionaam in galerijen linken hierheen (opent in een nieuw tabblad). Laat leeg voor geen link.",
+    "websiteUrlInvalid": "Vul een volledig adres in dat begint met https:// of http://.",
+    "websiteUrlFromProfile": "Overgenomen uit je bedrijfsprofiel. Sla op om je galerijen hiernaar te laten linken.",
     "footerText": "Voettekst",
     "logo": "Logo",
     "uploadLogo": "Logo uploaden",
@@ -2202,8 +2231,8 @@
     "pdfFontSavedToast": "PDF-lettertype opgeslagen.",
     "heroPlaceholderText": "De hero-foto van uw evenement verschijnt hier",
     "whiteLabel": "White Label",
-    "hidePoweredBy": "\"Powered by Epix\"-vermelding verbergen",
-    "hidePoweredByHelp": "Verwijder de Epix-vermelding uit galerij-voetteksten voor een volledig white-label ervaring",
+    "hidePoweredBy": "\"Powered by PicPeak\"-vermelding verbergen",
+    "hidePoweredByHelp": "Verwijder de PicPeak-vermelding uit galerij-voetteksten voor een volledig white-label ervaring",
     "logoCustomization": "Logo-aanpassing",
     "changeLogo": "Logo wijzigen",
     "logoSizeSmall": "Klein (32px)",
@@ -2366,7 +2395,7 @@
       "upToDate": "U bent up-to-date",
       "updateNow": "Nu bijwerken",
       "updateDialog": {
-        "title": "Epix bijwerken",
+        "title": "PicPeak bijwerken",
         "detectedEnv": "Gedetecteerde omgeving",
         "beforeUpdating": "Voor het bijwerken:",
         "updateCommands": "Updateopdrachten:",
@@ -3949,7 +3978,8 @@
     "captureDateOldest": "Opnamedatum (Oudste eerst)",
     "filenameAZ": "Bestandsnaam (A-Z)",
     "filenameZA": "Bestandsnaam (Z-A)",
-    "dateTaken": "Opnamedatum"
+    "dateTaken": "Opnamedatum",
+    "photographersOrder": "Volgorde van de fotograaf"
   },
   "highlights": {
     "mode": "Uitgelichte foto's",
@@ -4069,6 +4099,19 @@
       "hiddenUntilApproved": "Verborgen voor gasten en klanten tot goedkeuring",
       "skippedOnShow_one": "{{count}} foto wacht op controle en blijft verborgen tot goedkeuring",
       "skippedOnShow_other": "{{count}} foto's wachten op controle en blijven verborgen tot goedkeuring"
+    },
+    "categoriesOfPhoto": "Categorieën van deze foto",
+    "moreCategories": "{{count}} andere categorieën",
+    "categoryMode": {
+      "legend": "Wat moet er gebeuren",
+      "set": "Hun categorieën vervangen",
+      "add": "Een categorie toevoegen",
+      "remove": "Een categorie verwijderen",
+      "addConfirm": "Categorie toevoegen",
+      "removeConfirm": "Categorie verwijderen",
+      "added": "{{category}} toegevoegd aan {{count}} foto's",
+      "removed": "{{category}} verwijderd van {{count}} foto's",
+      "title": "Categorieën van {{count}} foto's"
     }
   },
   "customer": {
@@ -4691,6 +4734,32 @@
       "project_date": "Evenementdatum (uit het project)",
       "project_location": "Locatie (uit het project)",
       "project_guests": "Aantal gasten (uit het project)"
+    }
+  },
+  "contracts": {
+    "blocks": {
+      "systemNames": {
+        "basics_service": "Onderwerp van de overeenkomst (foto/video)",
+        "image_rights_private": "Beeldrechten — privégebruik",
+        "image_rights_commercial": "Beeldrechten — commercieel gebruik",
+        "model_release_private": "Portretrecht / modelovereenkomst — privé",
+        "model_release_commercial": "Modelovereenkomst — commercieel",
+        "model_release_minors": "Opnamen van minderjarigen",
+        "dsgvo_data_protection": "Gegevensbescherming (AVG)",
+        "payment_terms_reference": "Betalingsvoorwaarden (verwijzing)",
+        "cancellation_tiered": "Annuleringsregeling (gestaffeld)",
+        "nda_mutual": "Geheimhouding (wederzijds)",
+        "closing_jurisdiction_ch": "Slotbepalingen (Zwitsers recht)",
+        "closing_jurisdiction_de": "Slotbepalingen (Duits recht)"
+      }
+    }
+  },
+  "transfers": {
+    "upload": {
+      "chooseFromGallery": "Kiezen uit galerij",
+      "takePhoto": "Foto maken",
+      "browseFiles": "Bladeren door bestanden",
+      "pickerGroup": "Uploadbron kiezen"
     }
   }
 }

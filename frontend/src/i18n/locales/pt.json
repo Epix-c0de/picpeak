@@ -44,7 +44,7 @@
     },
     "dependencies": {
       "title": "Dependências",
-      "description": "Verificações em tempo real daquilo de que o Epix depende. Uma dependência precisa falhar repetidamente para ser considerada degradada e ficar estável por cerca de dois minutos para voltar a ser considerada saudável.",
+      "description": "Verificações em tempo real daquilo de que o PicPeak depende. Uma dependência precisa falhar repetidamente para ser considerada degradada e ficar estável por cerca de dois minutos para voltar a ser considerada saudável.",
       "state": {
         "healthy": "Saudável",
         "degraded": "Degradada",
@@ -72,7 +72,7 @@
       "recheck": "Verificar novamente agora",
       "recheckedToast": "Dependências verificadas.",
       "enforce": "Pausar recursos automaticamente",
-      "enforceHint": "Enquanto estiver desativado, o Epix apenas registra o que teria pausado. As verificações de segurança nunca são afetadas por esta configuração.",
+      "enforceHint": "Enquanto estiver desativado, o PicPeak apenas registra o que teria pausado. As verificações de segurança nunca são afetadas por esta configuração.",
       "forceOff": "Pausar {{capability}}",
       "cpuThrottle": "Desacelerar tarefas em segundo plano acima de (% CPU)",
       "cpuResume": "Acelerar novamente abaixo de (% CPU)",
@@ -523,7 +523,8 @@
       "viewEvent": "Ver evento",
       "statusUnavailable": "Não foi possível ler o status do processamento — as fotos estão na fila e aparecem à medida que o processamento termina."
     },
-    "removeFile": "Remover {{name}}"
+    "removeFile": "Remover {{name}}",
+    "moreCategories": "Também nestas categorias"
   },
   "navigation": {
     "dashboard": "Painel de controle",
@@ -612,6 +613,7 @@
     }
   },
   "gallery": {
+    "studioWebsite": "Site do estúdio",
     "selfie": {
       "open": "Encontrar minhas fotos com uma selfie",
       "title": "Encontrar minhas fotos",
@@ -1148,6 +1150,12 @@
       "fileInstead": "Baixar arquivo em vez disso",
       "body": "Seu download está pronto. Toque em Salvar em Fotos e depois escolha Salvar imagem no menu de compartilhar.",
       "tooLarge": "Estas fotos são grandes demais para salvar em Fotos de uma vez (mais de 30 MB), por isso vêm em ZIP. Selecione menos para salvá-las em Fotos."
+    },
+    "share": {
+      "button": "Compartilhar",
+      "copyLink": "Copiar link",
+      "copied": "Link copiado",
+      "email": "E-mail"
     }
   },
   "categories": {
@@ -1187,7 +1195,10 @@
       "sharedHint": "Uma categoria compartilhada: o nome é alterado nas Configurações. As traduções aqui valem apenas para esta galeria.",
       "defaultHint": "O nome como você o criou. As traduções valem apenas para esta galeria.",
       "saved": "Traduções do nome da categoria salvas",
-      "saveFailed": "Não foi possível salvar as traduções do nome da categoria"
+      "saveFailed": "Não foi possível salvar as traduções do nome da categoria",
+      "folderLabel": "Nome da pasta",
+      "folderNames": "Nomes de pastas em outros idiomas",
+      "editFolder": "Nome da pasta em outros idiomas"
     },
     "moveUp": "Mover para cima",
     "moveDown": "Mover para baixo",
@@ -1207,7 +1218,8 @@
     "folderDisabled": "Esta categoria volta a filtrar a galeria",
     "failedToToggleFolder": "Falha ao atualizar a configuração de pasta",
     "disableFolderTitle": "Pasta: estas fotos ficam ocultas da grade principal e aparecem apenas dentro da pasta. Clique para transformá-la novamente em filtro.",
-    "enableFolderTitle": "Filtro: estas fotos continuam na grade principal. Clique para transformá-la em pasta — isso as oculta da grade, mas NÃO restringe o acesso."
+    "enableFolderTitle": "Filtro: estas fotos continuam na grade principal. Clique para transformá-la em pasta — isso as oculta da grade, mas NÃO restringe o acesso.",
+    "foldersSeparateHint": "As pastas são geridas na barra de pastas da aba Fotos. As categorias filtram fotos em todas as pastas."
   },
   "eventCode": {
     "title": "Encontre sua galeria",
@@ -1344,7 +1356,7 @@
     "categories": "Categorias",
     "eventInformation": "Informações do Evento",
     "sourceMode": "Modo de Origem",
-    "sourceModeManaged": "Gerenciado (upload para o Epix)",
+    "sourceModeManaged": "Gerenciado (upload para o PicPeak)",
     "sourceModeReference": "Referenciar pasta externa",
     "sourceModeHelp": "Use o modo gerenciado para uploads diretos ou aponte para uma pasta /external-media montada ao usar armazenamento local.",
     "externalFolder": "Pasta Externa",
@@ -1697,7 +1709,7 @@
         "reminderGlobal": "Agenda global",
         "reminderOff": "Desativado para esta galeria",
         "reminderOn": "envio em {{date}}",
-        "uploaded": "Enviadas para o Epix",
+        "uploaded": "Enviadas para o PicPeak",
         "uploadsOff": "Envios desativados",
         "uploadsOn": "Envios ativados",
         "watching": "monitorando",
@@ -1753,8 +1765,8 @@
       "source": "Origem das fotos",
       "sourceImportHelp": "Importa agora as novas fotos desta pasta. É executado em segundo plano; elas aparecem na aba Fotos.",
       "sourceImportSaveFirst": "Salve a nova pasta primeiro e depois importe-a aqui.",
-      "sourceManagedHelp": "As fotos são enviadas na aba Fotos e armazenadas pelo Epix.",
-      "sourceReferenceHelp": "As fotos ficam na sua pasta; o Epix cria links para elas.",
+      "sourceManagedHelp": "As fotos são enviadas na aba Fotos e armazenadas pelo PicPeak.",
+      "sourceReferenceHelp": "As fotos ficam na sua pasta; o PicPeak cria links para elas.",
       "undoSection": "Desfazer as alterações nesta seção",
       "pricing": "Venda de fotos"
     },
@@ -1840,7 +1852,7 @@
       "watching": "Monitorando novos arquivos",
       "retry": "Tentar novamente",
       "failedMissing": "A última importação falhou: a pasta não foi mais encontrada.",
-      "failedPermission": "A última importação falhou: o Epix não tem permissão para ler a pasta.",
+      "failedPermission": "A última importação falhou: o PicPeak não tem permissão para ler a pasta.",
       "failedGeneric": "A última importação falhou.",
       "structureLimited": "A galeria atingiu o limite de pastas: algumas fotos foram para a pasta existente mais próxima."
     },
@@ -1880,6 +1892,8 @@
     "neutralPhotoLabelsHelp": "Os convidados veem “Foto 12 de 84” em vez do nome de arquivo da câmera na visualização em tela cheia, nas legendas das miniaturas e no texto para leitores de tela. Os downloads mantêm os nomes de arquivo, e a lista “Copiar nomes de arquivo” não é oferecida aos convidados. A área de administração sempre mostra os nomes de arquivo.",
     "walkthroughEnabled": "Mostrar um tour na primeira visita",
     "walkthroughEnabledHelp": "Clientes e convidados veem na primeira visita um breve tour pelo que esta galeria oferece. Eles podem pular e abrir de novo pelo ícone de ajuda.",
+    "allowSharing": "Mostrar um botão Compartilhar na galeria",
+    "allowSharingHelp": "Os visitantes podem repassar o link de convidado desta galeria: copiar, enviar por e-mail ou pelo menu de compartilhamento do celular. Quem o receber abre a galeria como convidado, nunca com o acesso de um cliente (uma galeria com senha continua pedindo a senha).",
     "welcomeEditor": {
       "lineBreaksPreserved": "As quebras de linha são mantidas nos e-mails",
       "preview": "Pré-visualização:",
@@ -2287,7 +2301,7 @@
     },
     "updateNotifications": {
       "title": "Notificações de Atualização",
-      "description": "Receba e-mails quando novas versões do Epix estiverem disponíveis.",
+      "description": "Receba e-mails quando novas versões do PicPeak estiverem disponíveis.",
       "enableEmails": "Ativar notificações por e-mail",
       "enableEmailsDesc": "Enviar e-mail para admins sobre novas versões",
       "recipients": "Destinatários",
@@ -2356,6 +2370,8 @@
       "defaultAllowDecisions": "Aprovar / rejeitar cada foto",
       "defaultWalkthroughEnabled": "Mostrar um tour na primeira visita por padrão",
       "defaultWalkthroughEnabledHelp": "Novas galerias começam com o tour ativado. Galerias existentes mantêm a própria configuração.",
+      "defaultAllowSharing": "Mostrar um botão Compartilhar nas novas galerias",
+      "defaultAllowSharingHelp": "Novas galerias começam com o botão Compartilhar ativado. Galerias existentes mantêm a própria configuração.",
       "lightboxMaxZoom": "Zoom máximo do visualizador",
       "lightboxMaxZoomHelp": "Permite que os visitantes ampliem as imagens além do tamanho original em pixels. Um zoom maior amplia os pixels existentes; não acrescenta detalhes à imagem. Intervalo permitido: 100–1000. Padrão: 100. Vale para todas as galerias, inclusive as existentes.",
       "defaultFeedbackEnabled": "Ativar o feedback dos convidados por padrão",
@@ -2492,7 +2508,7 @@
       "privacy": "Privacidade",
       "privacyText": "Endereços IP são anonimizados. Dados são retidos por 90 dias.",
       "providerHeading": "Provedor de estatísticas",
-      "providerDescription": "Escolha Umami ou Rybbit para as estatísticas das galerias públicas. O Epix apenas encaminha dados; scripts personalizados arbitrários não são mais suportados.",
+      "providerDescription": "Escolha Umami ou Rybbit para as estatísticas das galerias públicas. O PicPeak apenas encaminha dados; scripts personalizados arbitrários não são mais suportados.",
       "providerLabel": "Provedor",
       "provider": {
         "none": "Nenhum",
@@ -2500,11 +2516,11 @@
         "rybbit": "Rybbit",
         "custom": "Personalizado (cole seu próprio script)"
       },
-      "providerNoneInfo": "Nenhum evento externo é encaminhado. O painel administrativo ainda mostra os cartões de resumo e o gráfico diário a partir dos próprios access_logs do Epix; a distribuição por dispositivo usa uma heurística aproximada do user-agent.",
+      "providerNoneInfo": "Nenhum evento externo é encaminhado. O painel administrativo ainda mostra os cartões de resumo e o gráfico diário a partir dos próprios access_logs do PicPeak; a distribuição por dispositivo usa uma heurística aproximada do user-agent.",
       "proxiedNotice": "Encaminhamento de estatísticas apenas com dados",
       "customDisabled": "Scripts personalizados desativados",
       "customDisabledHelp": "Seu snippet personalizado antigo está desativado e não é enviado aos visitantes. Escolha Umami, Rybbit ou Nenhum e salve para apagar o snippet antigo.",
-      "proxiedNoticeText": "O Epix encaminha visualizações de página e eventos de galeria tratados sem carregar código de terceiros. O coletor recebe o IP e o user-agent do visitante, mas nenhuma query string, título de página, referenciador, token ou identificador de conta. Coletores em produção devem usar HTTPS.",
+      "proxiedNoticeText": "O PicPeak encaminha visualizações de página e eventos de galeria tratados sem carregar código de terceiros. O coletor recebe o IP e o user-agent do visitante, mas nenhuma query string, título de página, referenciador, token ou identificador de conta. Coletores em produção devem usar HTTPS.",
       "privacySignalsText": "Visitantes cujo navegador envia o Global Privacy Control (Brave e Firefox podem enviá-lo) nunca são contabilizados: nenhum evento sai do navegador deles. O Do Not Track é tratado da mesma forma, a menos que você desative isso acima.",
       "rybbitUrl": "URL do Rybbit",
       "rybbitUrlHelp": "A URL da sua instância do Rybbit — `https://app.rybbit.io` para o SaaS ou `https://rybbit.seudominio.com.br` para instalação própria.",
@@ -2695,8 +2711,8 @@
       },
       "galleries": {
         "title": "Galerias",
-        "description": "A interface principal do Epix. Sempre disponível.",
-        "locked": "Galerias são a base do Epix e não podem ser desativadas."
+        "description": "A interface principal do PicPeak. Sempre disponível.",
+        "locked": "Galerias são a base do PicPeak e não podem ser desativadas."
       },
       "reminderEmails": {
         "title": "E-mails de Lembrete",
@@ -2838,6 +2854,15 @@
         "title": "Presentes para clientes",
         "description": "Sugira presentes em marcos importantes dos clientes, controle o estoque de presentes e registre quem recebeu o quê. Cada presente é confirmado por um administrador.",
         "sidebar": "Presentes"
+      },
+      "separateFolders": {
+        "title": "Pastas separadas das categorias",
+        "description": "As pastas organizam uma galeria numa árvore por onde os convidados navegam; as categorias filtram fotos em todas as pastas. A aba Categorias mostra apenas categorias de filtro, e as pastas são criadas, renomeadas, movidas e excluídas na barra de pastas da aba Fotos. Desative para recuperar o botão que transforma uma categoria em pasta."
+      },
+      "multiCategory": {
+        "title": "Várias categorias por foto",
+        "description": "Uma foto pode estar em mais de uma categoria, por exemplo Fotos de grupo e Festa. Os convidados podem escolher vários filtros de categoria e ver as fotos que estão em todas elas. Desativado, cada foto mantém uma categoria, a primeira; as outras continuam guardadas.",
+        "requires": "Requer Pastas separadas das categorias."
       }
     },
     "customerSurface": {
@@ -3029,13 +3054,13 @@
         "copyFailed": "Não foi possível copiar. Selecione o texto e copie manualmente.",
         "steps": "Etapas de configuração do Stripe",
         "savedStep": "Configuração salva",
-        "beforeStart": "Você precisa de uma conta Stripe para o seu negócio e de um endereço público do Epix com HTTPS. O Stripe cuida da verificação da empresa e dos dados bancários. Comece em um sandbox do Stripe para praticar sem pagamentos reais.",
+        "beforeStart": "Você precisa de uma conta Stripe para o seu negócio e de um endereço público do PicPeak com HTTPS. O Stripe cuida da verificação da empresa e dos dados bancários. Comece em um sandbox do Stripe para praticar sem pagamentos reais.",
         "openStripe": "Abrir o Dashboard do Stripe",
-        "siteUrl": "Endereço público do Epix",
+        "siteUrl": "Endereço público do PicPeak",
         "addressSet": "Endereço HTTPS configurado",
         "addressMissing": "Defina primeiro o seu endereço HTTPS público",
-        "addressHelp": "Defina a URL do site em Configurações → Geral. O Stripe precisa conseguir acessar o Epix pela internet; um endereço local ou apenas via VPN não basta. Isto verifica o formato do endereço, não a entrega.",
-        "keyHelp": "No Stripe, selecione a conta e o sandbox que deseja usar. Abra API keys, crie uma chave restrita chamada Epix e copie-a no campo abaixo. Não use uma chave publicável.",
+        "addressHelp": "Defina a URL do site em Configurações → Geral. O Stripe precisa conseguir acessar o PicPeak pela internet; um endereço local ou apenas via VPN não basta. Isto verifica o formato do endereço, não a entrega.",
+        "keyHelp": "No Stripe, selecione a conta e o sandbox que deseja usar. Abra API keys, crie uma chave restrita chamada PicPeak e copie-a no campo abaixo. Não use uma chave publicável.",
         "openKeys": "Abrir as chaves de API do Stripe",
         "permissions": "Dê a esta chave as permissões a seguir. Deixe as permissões não relacionadas desativadas.",
         "resource": "Recurso do Stripe",
@@ -3044,7 +3069,7 @@
         "read": "Leitura",
         "pricePermissions": "O Stripe também pode exigir acesso de escrita a Products/Prices para preços de fotos definidos inline. Confirme as permissões com uma compra e um reembolso no sandbox na etapa final.",
         "matchMode": "Use a mesma conta e o mesmo ambiente do Stripe para a chave de API e o segredo de assinatura. Uma chave de teste começa com rk_test_; uma chave de produção começa com rk_live_. Nunca cole nenhum desses valores em chats ou mensagens de suporte.",
-        "notificationHelp": "O Stripe precisa notificar o Epix quando um pagamento é concluído, falha ou é reembolsado. Isso é necessário para entregar as compras. Em Stripe Workbench → Webhooks, adicione um destino de eventos para a sua conta usando esta URL.",
+        "notificationHelp": "O Stripe precisa notificar o PicPeak quando um pagamento é concluído, falha ou é reembolsado. Isso é necessário para entregar as compras. Em Stripe Workbench → Webhooks, adicione um destino de eventos para a sua conta usando esta URL.",
         "openWebhooks": "Abrir os webhooks do Stripe",
         "copyUrl": "Copiar URL",
         "copyEvents": "Copiar nomes dos eventos",
@@ -3072,7 +3097,7 @@
       "offerSnipcart": "Oferecer checkout via Snipcart quando configurado",
       "stripeIntro": "Uma única conta de comerciante Stripe recebe os pagamentos de fotos via Stripe de todas as galerias desta instalação. Somente super administradores podem alterar as credenciais. Defina os preços individuais nas configurações de Venda de fotos de cada galeria.",
       "snipcart": {
-        "intro": "Mantenha o Snipcart, adicione o Stripe ou configure os dois. Os compradores usam um único carrinho do Epix e escolhem um provedor no checkout. O Stripe é selecionado primeiro quando ambos estão disponíveis.",
+        "intro": "Mantenha o Snipcart, adicione o Stripe ou configure os dois. Os compradores usam um único carrinho do PicPeak e escolhem um provedor no checkout. O Stripe é selecionado primeiro quando ambos estão disponíveis.",
         "ready": "Credenciais do Snipcart configuradas",
         "missing": "O Snipcart não está configurado",
         "environment": "SNIPCART_API_KEY e SNIPCART_SECRET_API_KEY têm prioridade como um par. As lojas existentes gerenciadas pelo servidor continuam funcionando.",
@@ -3081,7 +3106,7 @@
         "publicKey": "Chave de API pública do Snipcart",
         "secretKey": "Chave de API secreta do Snipcart",
         "webhook": "URL do webhook do Snipcart",
-        "webhookHelp": "Adicione esta URL em Snipcart Dashboard → Store configurations → Webhooks e permita o seu domínio público do Epix. Ative EUR em Store configurations → Regional settings → Supported currencies, no mesmo ambiente de teste/produção das suas chaves. Mantenha os preços com impostos incluídos. Salvar verifica apenas o acesso de leitura da chave secreta; faça uma compra, um download e um reembolso de teste para verificar a loja, a chave pública e o webhook em conjunto."
+        "webhookHelp": "Adicione esta URL em Snipcart Dashboard → Store configurations → Webhooks e permita o seu domínio público do PicPeak. Ative EUR em Store configurations → Regional settings → Supported currencies, no mesmo ambiente de teste/produção das suas chaves. Mantenha os preços com impostos incluídos. Salvar verifica apenas o acesso de leitura da chave secreta; faça uma compra, um download e um reembolso de teste para verificar a loja, a chave pública e o webhook em conjunto."
       },
       "attention": {
         "title": "Pedidos que exigem atenção e galerias excluídas",
@@ -3265,14 +3290,14 @@
       "saveError": "Falha ao salvar as configurações de SSO",
       "roleMapping": {
         "title": "Mapeamento de funções",
-        "intro": "Atribua funções do Epix a partir de uma claim de função ou grupo no token de ID. As funções são reavaliadas a cada login via SSO — o IdP passa a ser a fonte da verdade.",
+        "intro": "Atribua funções do PicPeak a partir de uma claim de função ou grupo no token de ID. As funções são reavaliadas a cada login via SSO — o IdP passa a ser a fonte da verdade.",
         "enabled": "Ativar mapeamento de funções",
         "enabledHint": "Desativado: administradores existentes mantêm sua função e novos usuários recebem a função padrão acima.",
         "claim": "Claim de funções (caminho com pontos)",
         "claimHint": "Keycloak: realm_access.roles · Authentik: groups · Entra ID: roles ou groups",
-        "mappings": "Mapeamentos (valor do IdP → função do Epix)",
+        "mappings": "Mapeamentos (valor do IdP → função do PicPeak)",
         "noMappings": "Nenhum mapeamento ainda — sem um, nenhum login recebe função do IdP.",
-        "idpValuePlaceholder": "Função ou grupo do IdP, ex.: epix-admins",
+        "idpValuePlaceholder": "Função ou grupo do IdP, ex.: picpeak-admins",
         "addMapping": "Adicionar mapeamento",
         "requireRole": "Exigir uma função mapeada para entrar",
         "requireRoleHint": "Recusa logins via SSO cujo token não corresponda a nenhuma função — só entram membros dos grupos mapeados no IdP. O último Super Admin ativo nunca é rebaixado pelo mapeamento."
@@ -3283,7 +3308,7 @@
         "disableLocalLoginHint": "A página de login mostra apenas o botão de SSO e a API recusa logins com senha. Só é possível enquanto o SSO estiver ativado; desativar o SSO restaura automaticamente o login com senha.",
         "breakGlassHint": "Ficou sem acesso porque o IdP está fora do ar ou mal configurado? Defina a variável de ambiente OIDC_BREAK_GLASS=true no backend e reinicie — o login com senha volta imediatamente.",
         "logoutFromIdp": "Sair também do provedor de identidade",
-        "logoutFromIdpHint": "Sair do Epix também encerra a sessão no IdP (logout iniciado pela aplicação). Vale apenas para sessões iniciadas via SSO; sem isso, sair do Epix mantém a sessão do IdP ativa e o próximo clique em SSO entra novamente direto.",
+        "logoutFromIdpHint": "Sair do PicPeak também encerra a sessão no IdP (logout iniciado pela aplicação). Vale apenas para sessões iniciadas via SSO; sem isso, sair do PicPeak mantém a sessão do IdP ativa e o próximo clique em SSO entra novamente direto.",
         "postLogoutRedirectUri": "URI de redirecionamento pós-logout (cadastre-a no cliente do seu IdP, ex.: \"Valid post logout redirect URIs\" no Keycloak)"
       }
     },
@@ -3556,7 +3581,7 @@
       "uploadsIntro": "Vale para solicitações de arquivos e para os arquivos que você anexa a uma transferência. Não altera o que pode ser enviado a uma galeria.",
       "acceptAll": "Aceitar todos os tipos de arquivo",
       "acceptAllHint": "Qualquer arquivo que o cliente escolher é aceito. O limite de tamanho, a quantidade de arquivos e a expiração do link continuam valendo.",
-      "acceptAllWarning": "Os arquivos enviados são armazenados e entregues como downloads opacos. O Epix nunca os abre, renderiza ou verifica, e eles nunca são servidos como conteúdo web — mas também não consegue dizer se um arquivo é seguro. Verifique tudo o que você abrir ou repassar.",
+      "acceptAllWarning": "Os arquivos enviados são armazenados e entregues como downloads opacos. O PicPeak nunca os abre, renderiza ou verifica, e eles nunca são servidos como conteúdo web — mas também não consegue dizer se um arquivo é seguro. Verifique tudo o que você abrir ou repassar.",
       "allowedTypes": "Tipos de arquivo permitidos",
       "addType": "Adicionar tipo",
       "allowedTypesHint": "Um arquivo é aceito quando o tipo corresponde e a extensão é uma das listadas. Deixe as extensões vazias para considerar apenas o tipo.",
@@ -3628,7 +3653,7 @@
     "catalogedMedia": "Mídia catalogada",
     "storageUnavailable": "indisponível",
     "storageNoMeasurement": "sem medição disponível",
-    "embedUnavailable": "Painéis externos exigem um servidor HTTPS fora do escopo de cookies do Epix e um navegador com suporte a iframe credentialless. As estatísticas integradas continuam disponíveis.",
+    "embedUnavailable": "Painéis externos exigem um servidor HTTPS fora do escopo de cookies do PicPeak e um navegador com suporte a iframe credentialless. As estatísticas integradas continuam disponíveis.",
     "embedCspHint": "A incorporação também exige a origem do painel na diretiva frame-src da Content-Security-Policy do proxy reverso; sem isso, o quadro fica em branco.",
     "openDashboard": "Abrir painel em nova aba",
     "loadFailed": "Não foi possível carregar as estatísticas",
@@ -3646,6 +3671,10 @@
     "companyTaglineHelp": "Uma descrição curta do seu negócio",
     "supportEmail": "E-mail de Suporte",
     "supportEmailHelp": "E-mail de contato para convidados",
+    "websiteUrl": "Site",
+    "websiteUrlHelp": "Seu logotipo e o nome do estúdio nas galerias apontam para cá (abre em uma nova aba). Deixe em branco para não ter link.",
+    "websiteUrlInvalid": "Digite um endereço completo começando com https:// ou http://.",
+    "websiteUrlFromProfile": "Copiado do seu perfil da empresa. Salve para que suas galerias apontem para ele.",
     "footerText": "Texto do Rodapé",
     "logo": "Logotipo",
     "uploadLogo": "Enviar Logo",
@@ -3795,8 +3824,8 @@
     "pdfFontSavedToast": "Fonte do PDF salva.",
     "heroPlaceholderText": "A foto de destaque do seu evento aparecerá aqui",
     "whiteLabel": "Marca própria (white label)",
-    "hidePoweredBy": "Ocultar selo \"Powered by Epix\"",
-    "hidePoweredByHelp": "Remove a atribuição do Epix do rodapé da galeria",
+    "hidePoweredBy": "Ocultar selo \"Powered by PicPeak\"",
+    "hidePoweredByHelp": "Remove a atribuição do PicPeak do rodapé da galeria",
     "logoCustomization": "Customização da Logo",
     "changeLogo": "Alterar Logo",
     "logoSizeSmall": "Pequena (32px)",
@@ -4225,7 +4254,7 @@
       "upToDate": "Sistema atualizado",
       "updateNow": "Atualizar Agora",
       "updateDialog": {
-        "title": "Atualizar Epix",
+        "title": "Atualizar PicPeak",
         "detectedEnv": "Ambiente Detectado",
         "beforeUpdating": "Antes de atualizar:",
         "updateCommands": "Comandos de Atualização:",
@@ -4255,35 +4284,35 @@
       "dismissUntilNext": "Dispensar até a próxima versão",
       "selfUpdate": {
         "title": "Atualizar por aqui",
-        "description": "O Epix faz backup do banco de dados e depois instala a versão mais recente do seu canal de lançamento. O site fica indisponível por um ou dois minutos enquanto reinicia.",
+        "description": "O PicPeak faz backup do banco de dados e depois instala a versão mais recente do seu canal de lançamento. O site fica indisponível por um ou dois minutos enquanto reinicia.",
         "password": "Confirme com sua senha",
         "submit": "Atualizar agora",
         "submitting": "Iniciando…",
-        "onlySuperAdmin": "Um super admin pode atualizar o Epix por aqui.",
+        "onlySuperAdmin": "Um super admin pode atualizar o PicPeak por aqui.",
         "noAgent": "As atualizações no app estão ativadas, mas o atualizador não está instalado ou não está acessível. Use os comandos abaixo ou configure-o conforme descrito em docs/self-update.md.",
-        "unsupportedContract": "O atualizador instalado não corresponde a esta versão do Epix. Atualize-o com picpeak-setup.sh --update ou atualize o contêiner do atualizador.",
+        "unsupportedContract": "O atualizador instalado não corresponde a esta versão do PicPeak. Atualize-o com picpeak-setup.sh --update ou atualize o contêiner do atualizador.",
         "busyOther": "Já há uma atualização em andamento.",
         "keepOpen": "Você pode manter esta janela aberta. O site fica indisponível por um ou dois minutos enquanto a nova versão inicia.",
-        "reload": "Recarregar o Epix",
+        "reload": "Recarregar o PicPeak",
         "manualInstead": "Atualizar manualmente",
         "phase": {
           "backingUp": "Fazendo backup do banco de dados…",
           "waiting": "Aguardando o atualizador iniciar…",
           "waitingLong": "O atualizador ainda não recebeu a solicitação. Verifique se ele está em execução no servidor (journalctl -u picpeak-updater, ou o contêiner do atualizador).",
-          "restarting": "O Epix está reiniciando…"
+          "restarting": "O PicPeak está reiniciando…"
         },
         "step": {
           "discover": "Verificando a instalação…",
           "pull": "Baixando a nova versão…",
           "verify": "Verificando a nova versão…",
           "recreate": "Instalando a nova versão…",
-          "health": "Aguardando o Epix iniciar…",
+          "health": "Aguardando o PicPeak iniciar…",
           "rollback": "A nova versão não iniciou. Restaurando a anterior…",
           "working": "Atualizando…"
         },
         "result": {
-          "succeeded": "O Epix foi atualizado.",
-          "upToDate": "O Epix já está na versão mais recente do seu canal.",
+          "succeeded": "O PicPeak foi atualizado.",
+          "upToDate": "O PicPeak já está na versão mais recente do seu canal.",
           "refused": "A atualização não foi instalada. Nada foi alterado.",
           "failed": "A atualização falhou.",
           "rolledBack": "A nova versão não iniciou, então a versão anterior foi restaurada.",
@@ -4291,7 +4320,7 @@
           "requestFailed": "O backup foi feito, mas não foi possível registrar a solicitação de atualização. Nada foi alterado.",
           "withdrawn": "A solicitação de atualização foi cancelada. Nada foi alterado.",
           "expired": "O atualizador não recebeu a solicitação a tempo, então ela foi retirada. Nada foi alterado. Verifique se o atualizador está em execução e tente novamente.",
-          "lost": "A solicitação de atualização não chegou ao atualizador (o Epix reiniciou ou a solicitação foi retirada). Nada foi alterado."
+          "lost": "A solicitação de atualização não chegou ao atualizador (o PicPeak reiniciou ou a solicitação foi retirada). Nada foi alterado."
         },
         "error": {
           "badPassword": "A senha está incorreta.",
@@ -4300,12 +4329,12 @@
           "generic": "Não foi possível iniciar a atualização.",
           "disabled": "As atualizações no app não estão ativadas nesta instalação.",
           "noAgent": "O atualizador não está instalado ou não está acessível.",
-          "unsupportedContract": "O atualizador instalado não corresponde a esta versão do Epix.",
-          "requestDirNotWritable": "O Epix não consegue gravar no seu diretório de solicitações de atualização.",
+          "unsupportedContract": "O atualizador instalado não corresponde a esta versão do PicPeak.",
+          "requestDirNotWritable": "O PicPeak não consegue gravar no seu diretório de solicitações de atualização.",
           "noLocalPassword": "As atualizações no app exigem um super admin que entre com senha."
         },
         "cancel": "Cancelar solicitação",
-        "requestDirNotWritable": "O Epix não consegue gravar no seu diretório de solicitações de atualização (update/request), então não pode solicitar uma atualização. Ele precisa ter permissão de escrita para o UID 1001; consulte docs/self-update.md.",
+        "requestDirNotWritable": "O PicPeak não consegue gravar no seu diretório de solicitações de atualização (update/request), então não pode solicitar uma atualização. Ele precisa ter permissão de escrita para o UID 1001; consulte docs/self-update.md.",
         "noLocalPassword": "As atualizações no app exigem um super admin que entre com senha. Sua conta entra somente via SSO."
       }
     },
@@ -5224,7 +5253,7 @@
     "expandSidebar": "Expandir barra lateral",
     "collapseSidebar": "Recolher barra lateral",
     "backToMenu": "Voltar ao menu",
-    "viewOnGithub": "Ver o Epix no GitHub"
+    "viewOnGithub": "Ver o PicPeak no GitHub"
   },
   "acceptInvitation": {
     "title": "Aceitar Convite",
@@ -5316,7 +5345,7 @@
     "notFoundTitle": "Página não encontrada",
     "notFoundBody": "A página que você procura não existe.",
     "goHome": "Ir para a página inicial",
-    "copyright": "© {{year}} Epix. Todos os direitos reservados."
+    "copyright": "© {{year}} PicPeak. Todos os direitos reservados."
   },
   "toast": {
     "saveSuccess": "Alterações salvas com sucesso",
@@ -6270,13 +6299,13 @@
       },
       "restoreError": {
         "RESTORE_MANIFEST_INVALID": "O arquivo não é um backup que esta instância consiga restaurar.",
-        "RESTORE_LEDGER_UNKNOWN_MIGRATIONS": "Este backup vem de uma linha de versões mais recente do Epix: seu banco de dados tem migrações que esta versão não inclui. Restaure-o em uma versão do Epix que as inclua.",
+        "RESTORE_LEDGER_UNKNOWN_MIGRATIONS": "Este backup vem de uma linha de versões mais recente do PicPeak: seu banco de dados tem migrações que esta versão não inclui. Restaure-o em uma versão do PicPeak que as inclua.",
         "RESTORE_PRIVILEGE_MISSING": "O usuário do banco de dados desta instância não tem permissão para executar uma restauração (é necessário SUPERUSER no PostgreSQL).",
         "RESTORE_CAPACITY_LIMIT": "Não há espaço livre suficiente no volume de armazenamento para este backup.",
         "RESTORE_CAPACITY_UNKNOWN": "Não foi possível medir o espaço livre no volume de armazenamento.",
         "RESTORE_ARCHIVE_LIMIT": "O backup é maior do que esta instância aceita.",
-        "PORTABLE_ARCHIVE_REFUSED": "O arquivo de backup está danificado ou não foi criado pelo Epix.",
-        "UNSUPPORTED_ARCHIVE_FILE": "O backup contém um arquivo que o Epix não teria exportado.",
+        "PORTABLE_ARCHIVE_REFUSED": "O arquivo de backup está danificado ou não foi criado pelo PicPeak.",
+        "UNSUPPORTED_ARCHIVE_FILE": "O backup contém um arquivo que o PicPeak não teria exportado.",
         "RESTORE_TABLE_CHECKSUM": "O backup está danificado: uma tabela não corresponde à soma de verificação registrada.",
         "RESTORE_DRAIN_TIMEOUT": "As tarefas em andamento não terminaram a tempo, então a restauração não foi iniciada. Tente novamente quando não houver envios, downloads ou backups em execução.",
         "RESTORE_ROLLED_BACK": "A restauração falhou e foi revertida.",
@@ -6385,7 +6414,7 @@
       "RSYNC_REMOTE_PATH_NOT_FOUND": "O caminho remoto não existe no destino, nem a pasta acima dele. O rsync cria apenas a última pasta do caminho; crie a pasta superior primeiro.",
       "RSYNC_REMOTE_PATH_DENIED": "O destino nega ao usuário SSH o acesso ao caminho remoto. Verifique as permissões.",
       "RESTORE_REMOTE_MANIFEST_NOT_FOUND": "O destino rsync não tem diretório de manifestos (ou não contém mais o manifesto selecionado). Backups feitos antes de o manifesto ser copiado para o destino não podem ser restaurados diretamente a partir dele: copie o espelho de volta manualmente ou execute um novo backup.",
-      "RESTORE_LEDGER_UNKNOWN_MIGRATIONS": "Este backup vem de uma linha de versões mais recente do Epix: seu banco de dados tem migrações que esta versão não inclui. Restaure-o em uma versão do Epix que as inclua.",
+      "RESTORE_LEDGER_UNKNOWN_MIGRATIONS": "Este backup vem de uma linha de versões mais recente do PicPeak: seu banco de dados tem migrações que esta versão não inclui. Restaure-o em uma versão do PicPeak que as inclua.",
       "S3_ENDPOINT_FORBIDDEN": "O endpoint S3 aponta para um endereço link-local, de metadados de nuvem ou reservado. Esses destinos nunca podem ser aprovados.",
       "S3_ENDPOINT_UNRESOLVED": "Não foi possível resolver o nome do servidor do endpoint S3.",
       "S3_ENDPOINT_INVALID": "O endpoint S3 não é uma URL válida.",
@@ -6985,7 +7014,8 @@
     "filenameZA": "Nome do arquivo (Z-A)",
     "dateTaken": "Data da captura",
     "videosFirst": "Mostrar vídeos primeiro",
-    "videosFirstHelp": "Lista todos os vídeos antes das fotos. A ordenação acima continua valendo dentro dos vídeos e dentro das fotos."
+    "videosFirstHelp": "Lista todos os vídeos antes das fotos. A ordenação acima continua valendo dentro dos vídeos e dentro das fotos.",
+    "photographersOrder": "Ordem do fotógrafo"
   },
   "highlights": {
     "mode": "Destaques",
@@ -7138,7 +7168,20 @@
     "noFeedbackYet": "Ainda não há feedback para esta foto.",
     "ratingValue": "Avaliação: {{value}}",
     "commentCount_one": "{{count}} comentário",
-    "commentCount_other": "{{count}} comentários"
+    "commentCount_other": "{{count}} comentários",
+    "categoriesOfPhoto": "Categorias desta foto",
+    "moreCategories": "Mais {{count}} categorias",
+    "categoryMode": {
+      "legend": "O que fazer",
+      "set": "Substituir as categorias",
+      "add": "Adicionar uma categoria",
+      "remove": "Remover uma categoria",
+      "addConfirm": "Adicionar categoria",
+      "removeConfirm": "Remover categoria",
+      "added": "{{category}} adicionada a {{count}} fotos",
+      "removed": "{{category}} removida de {{count}} fotos",
+      "title": "Categorias de {{count}} fotos"
+    }
   },
   "customer": {
     "login": {
@@ -8561,25 +8604,28 @@
     "error": "Não foi possível alterar a atribuição da fonte. Verifique se a pasta existe e não se sobrepõe a outra fonte."
   },
   "productUsagePrompt": {
-    "title": "Quer ajudar a melhorar o Epix?",
-    "intro": "Ajude a melhorar o Epix com relatórios opcionais de uso do produto. Antes de decidir, revise os dados pseudonimizados, quem pode vê-los e para onde são enviados."
+    "title": "Quer ajudar a melhorar o PicPeak?",
+    "intro": "Ajude a melhorar o PicPeak com relatórios opcionais de uso do produto. Antes de decidir, revise os dados pseudonimizados, quem pode vê-los e para onde são enviados.",
+    "upgradeTitle": "Revisar o relatório de uso ampliado?",
+    "upgradeIntro": "Esta instalação já compartilha o uso do produto em uma versão anterior. O usage.v7 adiciona totais exatos da instalação e totais de atividade de 30 dias. Sua participação atual continua inalterada, a menos que você concorde.",
+    "later": "Agora não"
   },
   "productUsage": {
-    "fields": "Os relatórios usage.v6 contêm uma impressão digital da instalação, a versão do Epix, a data do relatório e o horário de geração em UTC, metadados de esquema/assinatura, layouts de galeria controlados, 87 sinais fixos de recursos (64 pares configurado/usado e 23 booleanos apenas de configuração) e dois totais da instalação: galerias armazenadas e registros de fotos, sem contar vídeos. Rascunhos, galerias arquivadas e os registros de fotos que elas mantêm estão incluídos. O catálogo abaixo define cada campo. Não há contagens de ações nem observações de visitantes.",
-    "catalogTitle": "Catálogo completo: 87 sinais de recursos e 2 totais de inventário (usage.v6)",
-    "catalogExplanation": "\"Configurado\" descreve a disponibilidade técnica ou a configuração atual. \"Integrado\" significa disponível, não utilizado. \"Usado\" é um único bit sim/não para toda a instalação desde o consentimento ao esquema de relatórios; tarefas aceitas significam iniciadas, não necessariamente concluídas. Recursos apenas de configuração omitem \"usado\". O inventário contém apenas os totais atuais de registros de galerias/fotos, sem detalhamento por galeria. Nenhum agente, identificador de entidade, horário ou frequência de ação é armazenado nos marcadores de uso.",
+    "fields": "Os relatórios usage.v7 contêm uma impressão digital da instalação, a versão do PicPeak, a data do relatório e o horário de geração em UTC, metadados de esquema/assinatura, layouts de galeria controlados e 119 sinais fixos de recursos (78 pares configurado/usado, cada um com um bit dos últimos 30 dias, e 41 valores booleanos apenas de configuração). Eles também contêm totais exatos de toda a instalação: galerias armazenadas, registros de fotos e vídeos, clientes ativos, projetos, galerias com downloads desativados ou limitados, e páginas e entradas de menu do site; totais de 30 dias de downloads de arquivo único e ZIP por convidados, logins no portal do cliente, clientes que fizeram login e projetos criados; e quais tipos de bloco do site e partes de projeto estão em uso, a partir de listas fixas. O catálogo abaixo define cada campo.",
+    "catalogTitle": "Catálogo completo: 119 sinais de recursos, 9 totais da instalação e 5 totais de 30 dias (usage.v7)",
+    "catalogExplanation": "Configurado descreve a disponibilidade técnica ou a configuração atual. Integrado significa disponível, não usado. Usado é um único bit sim/não para toda a instalação desde o consentimento ao esquema de relatórios; tarefas aceitas significam iniciadas, não necessariamente concluídas. Usado nos últimos 30 dias é um segundo bit sim/não para o mesmo sinal. Recursos apenas de configuração omitem ambos. Localmente, um marcador de uso mantém apenas o nome do recurso e o dia em que foi observado pela última vez — sem administrador, horário, galeria ou contagem.",
     "catalogSearch": "Pesquisar nome ou chave do recurso",
     "catalogEmpty": "Nenhum recurso encontrado.",
     "configuredLabel": "Disponibilidade / configuração",
     "usedLabel": "Usado",
     "configurationOnly": "Apenas configuração — o uso real não é coletado.",
-    "versionDisclosure": "Este consentimento abrange usage.v6 / usage-consent.v6: os mesmos 87 recursos e dois totais de inventário do usage.v5. A única mudança: Webhooks de saída conta como usado após qualquer entrega bem-sucedida (HTTP 2xx), incluindo entregas automáticas acionadas por eventos, e não só após um teste/reenvio explícito de um administrador. Continua sendo um único bit sim/não para toda a instalação; nenhum destino, tipo de evento, payload, data/hora ou contagem é coletado. As observações começam somente após o consentimento aceito. As versões anteriores mantêm seu significado e escopo até a atualização; os pacotes na fila permanecem inalterados e os marcadores recomeçam após a confirmação.",
+    "versionDisclosure": "Este consentimento abrange usage.v7 / usage-consent.v7. Em comparação com o usage.v6, ele adiciona: totais exatos da instalação (vídeos, clientes ativos, projetos, galerias com downloads desativados ou limitados, páginas e entradas de menu do site); totais de 30 dias de downloads de arquivo único e ZIP por convidados, logins no portal do cliente, clientes que fizeram login e projetos criados, calculados no momento do relatório a partir de registros que o PicPeak já mantém; se cada recurso usado foi usado nos últimos 30 dias; quais tipos de bloco do site e partes de projeto estão em uso; 32 novos sinais de recursos; e o layout de galeria Folio como valor próprio. Tudo isso são totais de toda a instalação ou respostas sim/não — sem nomes, identificadores ou conteúdos. As observações começam somente após o consentimento aceito. As versões anteriores mantêm seus significados e escopo até a atualização; os pacotes na fila permanecem inalterados e os marcadores recomeçam após a confirmação.",
     "currentSchema": "Esquema de relatórios atual: {{schema}}",
-    "reviewUpgrade": "Atualizar para usage.v6",
-    "upgrade": "Concordar explicitamente com usage.v6",
-    "upgradeExplanation": "Sua participação atual mantém o escopo existente. Revise o catálogo ampliado e os dois totais de inventário antes de decidir se deseja atualizar. Recusar não encerra a participação.",
+    "reviewUpgrade": "Atualizar para usage.v7",
+    "upgrade": "Concordar explicitamente com o usage.v7",
+    "upgradeExplanation": "Sua participação existente mantém o escopo atual. O usage.v7 adiciona totais exatos da instalação e totais de atividade de 30 dias; revise-os no catálogo antes de decidir se deseja atualizar. Recusar não encerra a participação.",
     "upgradePending": "A atualização assinada do consentimento aguarda confirmação. Somente o escopo aceito anteriormente é coletado. Tente novamente quando o coletor estiver disponível ou desative a participação para interromper e excluir os dados.",
-    "pendingBlocksActions": "A atualização para v6 e o portal de uso ficam indisponíveis até que o relatório pendente seja reenviado ou entregue — use \"Tentar novamente / enviar se devido\" acima.",
+    "pendingBlocksActions": "A atualização para v7 e o portal de uso ficam indisponíveis até que o relatório pendente seja reenviado ou entregue — use \"Tentar novamente / enviar se devido\" acima.",
     "pendingBlocksPortal": "O portal de uso fica indisponível até que o relatório pendente seja reenviado ou entregue — use \"Tentar novamente / enviar se devido\" acima.",
     "catalog": {
       "crm": {
@@ -8836,7 +8882,7 @@
         "used": "Uma operação de recurso administrativo autenticada e bem-sucedida, documentada, foi observada desde o consentimento a este esquema. Sem agente, histórico de operações, parâmetros ou contagens."
       },
       "portable_backup": {
-        "name": "Exportação/importação portátil do Epix",
+        "name": "Exportação/importação portátil do PicPeak",
         "configured": "O recurso integrado está disponível; isso não é evidência de uso.",
         "used": "Uma operação de recurso administrativo autenticada e bem-sucedida, documentada, foi observada desde o consentimento a este esquema. Sem agente, histórico de operações, parâmetros ou contagens."
       },
@@ -9027,13 +9073,155 @@
         "name": "E-mails enviados com templates",
         "configured": "O recurso integrado está disponível; isso não é evidência de uso.",
         "used": "Pelo menos um e-mail real baseado em template foi aceito pelo SMTP ou pelo webhook de e-mail configurado desde o consentimento, incluindo envios em segundo plano. Pré-visualizações, mensagens de teste e mensagens sem template são excluídas. A aceitação não comprova recebimento nem leitura. Nenhuma chave de template, destinatário, conteúdo, identificador de mensagem, horário de envio ou contagem é armazenado nos marcadores de uso."
+      },
+      "customer_documents": {
+        "name": "Documentos de clientes",
+        "configured": "A chave do recurso documents está efetivamente ativada; apenas um valor booleano.",
+        "used": "Um administrador enviou, substituiu ou removeu um documento de cliente ou criou uma solicitação de documento. Sem nomes de arquivos, conteúdos, clientes ou contagens."
+      },
+      "crm_customer_groups": {
+        "name": "Grupos de clientes",
+        "configured": "Existe pelo menos um grupo de clientes ativo; sem nomes de grupos, membros ou contagens.",
+        "used": "Um administrador criou, alterou ou atribuiu um grupo de clientes. Sem nomes de grupos, membros ou contagens."
+      },
+      "contract_templates": {
+        "name": "Modelos de contrato",
+        "configured": "Existe pelo menos um modelo de contrato publicado; sem títulos ou cláusulas.",
+        "used": "Um administrador criou ou alterou um modelo de contrato. Sem títulos, cláusulas ou contagens."
+      },
+      "contract_multi_signer": {
+        "name": "Contratos com vários signatários",
+        "configured": "Pelo menos um contrato tem mais de um signatário; sem nomes, endereços ou contagens."
+      },
+      "contract_signing_reminders": {
+        "name": "Lembretes manuais de assinatura",
+        "configured": "Disponível sempre que os contratos estão ativados; isso não mede a adoção.",
+        "used": "Um administrador enviou um lembrete manual a um signatário de contrato. Sem signatário, contrato ou contagem."
+      },
+      "crm_quote_catalog": {
+        "name": "Catálogo de serviços e modelos de orçamento",
+        "configured": "Existe pelo menos um serviço do catálogo ou modelo de orçamento; sem nomes, preços ou contagens.",
+        "used": "Um administrador criou ou alterou um serviço do catálogo ou modelo de orçamento. Sem nomes, preços ou contagens."
+      },
+      "crm_pricing_factors": {
+        "name": "Fatores de preço",
+        "configured": "Existe pelo menos um fator de preço; sem nomes, valores ou contagens."
+      },
+      "pdf_custom_fonts": {
+        "name": "Fontes de PDF enviadas",
+        "configured": "Existe pelo menos uma fonte de PDF enviada e não arquivada; sem nomes de fontes ou arquivos."
+      },
+      "crm_booking": {
+        "name": "Solicitações de agendamento",
+        "configured": "A chave do recurso calendarBooking está efetivamente ativada; apenas um valor booleano.",
+        "used": "Um administrador aceitou ou recusou uma solicitação de agendamento ou aplicou um sinal. Sem solicitante, data, valor ou contagem."
+      },
+      "crm_gifts": {
+        "name": "Presentes para clientes",
+        "configured": "A chave do recurso customerGifts está efetivamente ativada; apenas um valor booleano.",
+        "used": "Um administrador criou ou alterou um presente para cliente. Sem destinatários, conteúdos ou contagens."
+      },
+      "crm_project_brief": {
+        "name": "Briefings de projeto",
+        "configured": "Pelo menos um projeto tem um briefing; sem respostas, campos ou projetos.",
+        "used": "Um administrador criou ou alterou um briefing de projeto. Sem respostas, campos, projetos ou contagens."
+      },
+      "customer_portal_multi_login": {
+        "name": "Vários logins no portal por cliente",
+        "configured": "Pelo menos uma conta de cliente tem mais de um login no portal; sem nomes, endereços ou contagens."
+      },
+      "gallery_download_limit": {
+        "name": "Limite de downloads por galeria",
+        "configured": "Pelo menos uma galeria tem um limite de downloads; sem limites, galerias ou contagens."
+      },
+      "gallery_default_download_limit": {
+        "name": "Limite padrão de downloads para novas galerias",
+        "configured": "Um limite padrão de downloads para novas galerias está definido; não o valor."
+      },
+      "gallery_photo_credits": {
+        "name": "Nomes de quem envia e créditos das fotos",
+        "configured": "Pelo menos uma galeria pede um nome aos convidados ou exibe créditos das fotos; sem nomes."
+      },
+      "gallery_password_recovery": {
+        "name": "Senhas de galeria recuperáveis",
+        "configured": "As senhas das galerias são armazenadas de forma recuperável para administradores; sem senhas."
+      },
+      "share_mount_watch": {
+        "name": "Pastas externas monitoradas",
+        "configured": "Pelo menos uma galeria importa automaticamente de uma pasta externa monitorada; sem caminhos."
+      },
+      "gallery_team": {
+        "name": "Equipes de galeria",
+        "configured": "Pelo menos uma galeria tem um administrador adicional atribuído; sem administradores, galerias ou contagens."
+      },
+      "guest_upload_moderation": {
+        "name": "Moderação de envios de convidados",
+        "configured": "Pelo menos uma galeria retém envios de convidados para revisão; sem galerias ou contagens.",
+        "used": "Um administrador aprovou ou rejeitou um envio de convidado retido. Sem fotos, convidados ou contagens."
+      },
+      "gallery_embed": {
+        "name": "Incorporações de galeria",
+        "configured": "O recurso embed está ativado e pelo menos uma galeria tem um link de incorporação; sem links ou galerias."
+      },
+      "gallery_event_code": {
+        "name": "Códigos de evento da galeria",
+        "configured": "Pelo menos uma galeria tem um código de evento; sem códigos ou galerias."
+      },
+      "photo_editor": {
+        "name": "Editor de fotos",
+        "configured": "A chave do recurso photoEditor está efetivamente ativada; apenas um valor booleano.",
+        "used": "Um administrador salvou uma edição no editor de fotos. Sem fotos, ajustes ou contagens."
+      },
+      "photo_sales": {
+        "name": "Venda de fotos",
+        "configured": "Pelo menos uma galeria vende fotos; sem preços, produtos, pedidos ou galerias."
+      },
+      "print_sales": {
+        "name": "Venda de impressões",
+        "configured": "A chave do recurso printSales está efetivamente ativada e pelo menos uma galeria oferece impressões; sem produtos ou preços.",
+        "used": "Um administrador processou um pedido de impressão. Sem pedidos, clientes, valores ou contagens."
+      },
+      "album_products": {
+        "name": "Produtos de álbum",
+        "configured": "A chave do recurso albumProducts está efetivamente ativada; apenas um valor booleano.",
+        "used": "Um administrador criou ou alterou um produto de álbum. Sem produtos, preços ou contagens."
+      },
+      "website_builder": {
+        "name": "Criador de sites",
+        "configured": "A chave do recurso websiteBuilder está efetivamente ativada; apenas um valor booleano.",
+        "used": "Um administrador salvou, publicou ou reverteu o site. Sem conteúdo, páginas, entradas de menu ou contagens."
+      },
+      "website_published": {
+        "name": "Site publicado",
+        "configured": "Uma versão do site criada com o criador de sites está publicada; sem conteúdo ou endereço."
+      },
+      "analytics_umami": {
+        "name": "Análise de visitantes com Umami",
+        "configured": "O Umami é o provedor de análise ativo, com um endereço e um ID de site válidos; sem endereço, ID de site ou chave."
+      },
+      "analytics_rybbit": {
+        "name": "Análise de visitantes com Rybbit",
+        "configured": "O Rybbit é o provedor de análise ativo, com um endereço e um ID de site válidos; sem endereço, ID de site ou chave."
+      },
+      "analytics_provider_api": {
+        "name": "Estatísticas de análise no painel",
+        "configured": "O provedor de análise ativo também tem uma chave de API, para que o painel possa exibir suas estatísticas; sem chave."
+      },
+      "admin_passkeys": {
+        "name": "Passkeys de administradores",
+        "configured": "Pelo menos um administrador registrou uma passkey; sem administradores, dispositivos ou contagens."
+      },
+      "rsync_backups": {
+        "name": "Destino de backup via rsync",
+        "configured": "O destino de backup configurado é rsync, com um host definido; sem host, caminho ou credenciais.",
+        "used": "Um administrador iniciou um backup para o destino rsync configurado. Sem host, caminho, tamanho ou contagem."
       }
     },
     "auditTitle": "Comprovantes de exportação e exclusão",
-    "auditDescription": "Baixe seus comprovantes de auditoria privados. O Epix mantém apenas o comprovante de exportação mais recente durante a participação e a confirmação de exclusão mais recente. Eles não contêm hash da instalação, chave nem conteúdo de relatórios/feedback. Cancelar a participação remove o comprovante local de exportação; a confirmação de exclusão, sem identidade, permanece. O coletor não mantém histórico de exportações/acessos.",
+    "auditDescription": "Baixe seus comprovantes de auditoria privados. O PicPeak mantém apenas o comprovante de exportação mais recente durante a participação e a confirmação de exclusão mais recente. Eles não contêm hash da instalação, chave nem conteúdo de relatórios/feedback. Cancelar a participação remove o comprovante local de exportação; a confirmação de exclusão, sem identidade, permanece. O coletor não mantém histórico de exportações/acessos.",
     "auditDownload": "Baixar comprovantes de privacidade",
     "title": "Uso do produto e feedback",
-    "noticeTitle": "Ajude a melhorar o Epix",
+    "noticeTitle": "Ajude a melhorar o PicPeak",
     "notice": "Relatórios opcionais de uso do produto mostram quais recursos importam para a comunidade. O envio fica desativado até você escolher participar.",
     "ignore": "Ignorar",
     "ignoreHint": "Se você ignorar, este aviso não aparecerá novamente — você ainda pode participar em Configurações → Uso do produto.",
@@ -9041,7 +9229,7 @@
     "cancel": "Cancelar",
     "loading": "Carregando configurações de participação…",
     "failed": "Não foi possível concluir a operação. Verifique o status e tente novamente.",
-    "purpose": "Ajude a priorizar recursos, correções e manutenção do Epix usando informações gerais sobre as instalações participantes.",
+    "purpose": "Ajude a priorizar recursos, correções e manutenção do PicPeak usando informações gerais sobre as instalações participantes.",
     "consentTitle": "Escolha se deseja compartilhar o uso do produto",
     "sectionFields": "O que um relatório contém",
     "sectionExcluded": "O que nunca é incluído",
@@ -9049,12 +9237,12 @@
     "sectionVisibility": "Onde fica visível",
     "sectionDeletion": "Saída e exclusão",
     "sectionFeedback": "O feedback é separado",
-    "excluded": "Nenhuma atividade de visitantes, fluxo de cliques, detalhamento por galeria ou por foto, nomes, e-mails, domínios, nomes de arquivos, conteúdo de imagens, resultados biométricos, valores financeiros ou segredos de configuração são incluídos nos relatórios automáticos.",
-    "transport": "Seu backend do Epix guarda a chave de assinatura e envia relatórios de uso assinados para {{collector}} uma vez por dia (UTC) durante o uso administrativo. Pré-visualize os relatórios e baixe cada relatório único aceito exatamente como foi recebido pela primeira vez; novas tentativas de envio são deduplicadas. Tentativas rejeitadas e feedback enviado separadamente não fazem parte desta exportação de relatórios.",
+    "excluded": "Sem nomes, endereços de e-mail, domínios, endereços IP, nomes de arquivos, conteúdos de imagens ou documentos, textos do site, resultados biométricos, valores financeiros ou segredos de configuração, e sem identificadores de galerias, fotos, convidados, clientes, projetos ou administradores. Cada número é um único total para toda a instalação: sem detalhamento por galeria, por cliente ou por convidado, sem fluxos de cliques e sem horários.",
+    "transport": "Seu backend do PicPeak guarda a chave de assinatura e envia relatórios de uso assinados para {{collector}} uma vez por dia (UTC) durante o uso administrativo. Pré-visualize os relatórios e baixe cada relatório único aceito exatamente como foi recebido pela primeira vez; novas tentativas de envio são deduplicadas. Tentativas rejeitadas e feedback enviado separadamente não fazem parte desta exportação de relatórios.",
     "sectionOneWay": "Somente envio — sem canal de retorno",
-    "oneWay": "O Epix apenas envia. Ele nunca busca nada do coletor, nunca pede instruções a ele e não expõe nenhum endpoint que o coletor possa chamar — não há tarefa agendada nem rota de entrada neste caminho. De uma resposta, ele lê apenas a confirmação do pacote que acabou de enviar e verifica cada campo dessa confirmação em relação ao pacote antes de aceitá-la; qualquer outra coisa é descartada. Uma exportação de dados solicitada por você é entregue como arquivo e nunca é interpretada ou executada. Assim, este canal não pode introduzir código, configuração ou conteúdo na sua instalação — nem mesmo a partir de um coletor comprometido.",
-    "visibility": "As instalações participantes podem consultar o conjunto de dados compartilhado com as combinações de recursos e totais de inventário mais recentes, incluindo grupos de uma única instalação, e o histórico agregado compartilhado. Os mantenedores podem consultar e exportar todos os relatórios originais retidos e o feedback privado. Isso não autoriza a publicação de feedback privado. O esquema e o código-fonte são públicos. Sua impressão digital e seus dados são pseudonimizados, não anônimos. Mantenha seu hash de consulta em sigilo: ele concede acesso somente leitura aos seus próprios relatórios e ao conjunto de dados dos participantes.",
-    "deletion": "Desativar interrompe imediatamente a coleta e solicita a exclusão de relatórios, contribuições agregadas, feedback, itens publicados, votos e sessões. Durante uma indisponibilidade, permanecem apenas as credenciais necessárias para concluir a exclusão e a interface mostra a exclusão como pendente. Após a confirmação, o hash e a chave locais são apagados; voltar a participar cria uma nova identidade. O coletor retém um resumo de revogação irreversível e contadores antiabuso temporários sem identidade. O Epix mantém um comprovante local de exclusão para download, sem o hash, a chave ou os dados antigos.",
+    "oneWay": "O PicPeak apenas envia. Ele nunca busca nada do coletor, nunca pede instruções a ele e não expõe nenhum endpoint que o coletor possa chamar — não há tarefa agendada nem rota de entrada neste caminho. De uma resposta, ele lê apenas a confirmação do pacote que acabou de enviar e verifica cada campo dessa confirmação em relação ao pacote antes de aceitá-la; qualquer outra coisa é descartada. Uma exportação de dados solicitada por você é entregue como arquivo e nunca é interpretada ou executada. Assim, este canal não pode introduzir código, configuração ou conteúdo na sua instalação — nem mesmo a partir de um coletor comprometido.",
+    "visibility": "O mantenedor do coletor pode ver os relatórios pseudonimizados de cada instalação com seus valores exatos, pode exportar todos os relatórios originais retidos e o feedback privado, e os usa apenas para priorizar o PicPeak. Outras instalações participantes veem apenas agregados, e somente para grupos de pelo menos cinco instalações; elas não podem baixar o conjunto de dados. Isso não autoriza a publicação de feedback privado. O esquema e o código-fonte são públicos. Sua impressão digital e seus dados são pseudonimizados, não anônimos. Mantenha seu hash de consulta privado: ele concede acesso somente leitura aos seus próprios relatórios.",
+    "deletion": "Desativar interrompe imediatamente a coleta e solicita a exclusão de relatórios, contribuições agregadas, feedback, itens publicados, votos e sessões. Durante uma indisponibilidade, permanecem apenas as credenciais necessárias para concluir a exclusão e a interface mostra a exclusão como pendente. Após a confirmação, o hash e a chave locais são apagados; voltar a participar cria uma nova identidade. O coletor retém um resumo de revogação irreversível e contadores antiabuso temporários sem identidade. O PicPeak mantém um comprovante local de exclusão para download, sem o hash, a chave ou os dados antigos.",
     "feedbackDisclosure": "O feedback é separado dos relatórios automáticos e só é enviado quando você o envia. Cada item é anônimo, a menos que você inclua um nome, e privado aos mantenedores, a menos que você permita explicitamente a publicação. Itens públicos exigem revisão dos mantenedores. O uso de um depoimento em marketing exige permissão separada.",
     "consentCheck": "Li esta divulgação e concordo explicitamente em participar.",
     "enable": "Ativar uso do produto",
@@ -9084,7 +9272,7 @@
     "saveName": "Lembrar este nome localmente",
     "saved": "Preferência salva. Os próximos itens continuam anônimos por padrão.",
     "allowPublic": "Autorizo a publicação deste texto e do nome incluído no portal de uso, após revisão.",
-    "allowMarketing": "Também autorizo o Epix a usar este depoimento e o nome incluído no marketing da página inicial.",
+    "allowMarketing": "Também autorizo o PicPeak a usar este depoimento e o nome incluído no marketing da página inicial.",
     "sendFeedback": "Enviar feedback",
     "feedbackSent": "Feedback recebido. A publicação exige sua permissão e a revisão dos mantenedores.",
     "states": {
@@ -9096,8 +9284,8 @@
     },
     "stateDetails": {
       "disabled": "Nenhum dado de uso do produto é coletado ou enviado. Você pode revisar os detalhes antes de decidir.",
-      "activation_pending": "O consentimento foi salvo. O registro será tentado novamente quando você usar o Epix ou escolher tentar novamente.",
-      "active": "Somente os sinais de recursos divulgados são coletados. Os relatórios diários são gerados quando um administrador usa o Epix.",
+      "activation_pending": "O consentimento foi salvo. O registro será tentado novamente quando você usar o PicPeak ou escolher tentar novamente.",
+      "active": "Somente os sinais de recursos divulgados são coletados. Os relatórios diários são gerados quando um administrador usa o PicPeak.",
       "deletion_pending": "A coleta e o envio de relatórios foram interrompidos. As credenciais de assinatura permanecem apenas para concluir a exclusão autenticada. Tente novamente quando o coletor estiver acessível.",
       "identity_conflict": "Esta pode ser uma instalação restaurada ou clonada, ou sua sequência de relatórios não corresponde mais à do coletor. O envio de relatórios foi interrompido. Desative e exclua a participação antiga antes de participar com uma nova identidade; isso também exclui dados compartilhados por outra cópia da mesma identidade."
     },
@@ -9113,8 +9301,8 @@
     "abandonConfirm": "Isso exclui a identidade da instalação, o material de chave e todos os marcadores locais. O coletor não é notificado e mantém os relatórios já enviados — o comprovante registra isso como não confirmado. Você pode participar novamente depois.",
     "abandonConfirmUnregistered": "Isso exclui a identidade local da instalação, o material de chave e todos os marcadores locais. O coletor nunca aceitou esta participação, portanto nada é removido em outro lugar. Você pode participar novamente depois.",
     "auditPreviousParticipation": "As confirmações de exclusão se referem a uma participação anterior, não à atual.",
-    "inventoryTitle": "Dois totais de inventário",
-    "inventoryExplanation": "Os totais descrevem os registros atualmente armazenados no banco de dados, não a atividade de envio nem arquivos únicos. Miniaturas e vídeos ficam fora do total de fotos. Somente esses dois números saem da instalação.",
+    "inventoryTitle": "Totais da instalação",
+    "inventoryExplanation": "Cada total é um único número para toda a instalação e descreve registros atualmente armazenados, não atividade nem arquivos únicos. Nenhum detalhamento, identificador ou conteúdo sai da instalação.",
     "inventory": {
       "galleries": {
         "name": "Galerias armazenadas",
@@ -9122,11 +9310,74 @@
       },
       "photos": {
         "name": "Registros de fotos armazenados",
-        "description": "Número atual de registros de fotos (exceto vídeos), incluindo RAW, envios de convidados e registros de galerias arquivadas. Um único total para a instalação; não representa arquivos únicos, miniaturas, sucesso de processamento ou conteúdo das fotos. Registros excluídos não são contados."
+        "description": "Número atual de registros de fotos que não são vídeos, incluindo RAW, envios de convidados e registros de galerias arquivadas. Um único total para a instalação; não arquivos únicos, miniaturas, sucesso do processamento ou conteúdos das fotos. Registros excluídos não são contados."
+      },
+      "videos": {
+        "name": "Vídeos armazenados",
+        "description": "Número atual de registros de vídeos, incluindo envios de convidados e registros de galerias arquivadas. Um único total para a instalação; sem durações, tamanhos, formatos ou arquivos. Registros excluídos não são contados."
+      },
+      "customers": {
+        "name": "Clientes ativos",
+        "description": "Número atual de contas de clientes ativas. Contas desativadas e apagadas não são contadas. Um único total para a instalação; sem nomes, endereços ou outros dados de clientes."
+      },
+      "projects": {
+        "name": "Projetos",
+        "description": "Número atual de projetos em qualquer status. Instalações mais antigas incluem um projeto criado automaticamente por galeria quando os projetos foram introduzidos. Um único total; sem nomes, clientes ou valores."
+      },
+      "galleries_downloads_disabled": {
+        "name": "Galerias com downloads desativados",
+        "description": "Número atual de galerias cujos downloads estão desativados, incluindo galerias arquivadas. Um único total; sem galerias."
+      },
+      "galleries_download_limit": {
+        "name": "Galerias com limite de downloads",
+        "description": "Número atual de galerias com limite de downloads, incluindo limites copiados do padrão para novas galerias. Um único total; sem limites ou galerias."
+      },
+      "website_pages": {
+        "name": "Páginas do site",
+        "description": "Número de páginas no rascunho atual do criador de sites. Sem títulos, endereços ou conteúdo."
+      },
+      "website_menu_items": {
+        "name": "Entradas de menu do site",
+        "description": "Número de entradas de menu no rascunho atual do criador de sites. Sem rótulos ou destinos."
       }
     },
     "builtinLabel": "Integrado — disponibilidade não é uso",
-    "enabledLabel": "Ativado — pode ser um padrão"
+    "enabledLabel": "Ativado — pode ser um padrão",
+    "activity": {
+      "guest_downloads": {
+        "name": "Downloads de arquivo único por convidados, últimos 30 dias",
+        "description": "Número de downloads de fotos ou vídeos individuais das galerias nos 30 dias anteriores ao relatório, feitos por convidados e clientes do portal. Pré-visualizações de administradores e downloads via API não são contados. Um único total; sem galerias, arquivos, convidados ou horários."
+      },
+      "guest_zip_downloads": {
+        "name": "Downloads em ZIP, últimos 30 dias",
+        "description": "Número de downloads em ZIP (galeria inteira, uma seleção ou uma tarefa de download entregue) nos 30 dias anteriores ao relatório. Um único total; sem galerias, convidados ou horários."
+      },
+      "portal_logins": {
+        "name": "Logins no portal do cliente, últimos 30 dias",
+        "description": "Número de logins bem-sucedidos no portal do cliente nos 30 dias anteriores ao relatório. Um único total; sem clientes, endereços ou horários."
+      },
+      "portal_customers": {
+        "name": "Clientes que fizeram login, últimos 30 dias",
+        "description": "Número de contas de clientes distintas com pelo menos um login no portal nos 30 dias anteriores ao relatório. Um único total; sem clientes."
+      },
+      "projects_created": {
+        "name": "Projetos criados, últimos 30 dias",
+        "description": "Número de projetos criados nos 30 dias anteriores ao relatório. Um único total; sem nomes, clientes ou valores."
+      }
+    },
+    "websiteBlocks": {
+      "name": "Tipos de bloco do site em uso",
+      "description": "Quais tipos de bloco de uma lista fixa aparecem no rascunho atual do criador de sites, sem contagens, ordem, páginas ou conteúdo."
+    },
+    "projectParts": {
+      "name": "Partes de projeto em uso",
+      "description": "Quais tipos de registros de uma lista fixa estão vinculados a pelo menos um projeto: briefing, horas, orçamentos, contratos, faturas, documentos, solicitações de agendamento. Sem projetos, contagens ou conteúdos. Instalações mais antigas vincularam automaticamente orçamentos e contratos existentes."
+    },
+    "recentUse": "Para cada recurso com sinal de uso, used_30d é verdadeiro quando esse uso foi observado pela última vez nos 30 dias anteriores ao relatório. Localmente, apenas o dia da última observação é mantido por recurso; ele nunca sai da instalação.",
+    "activityTitle": "Totais dos últimos 30 dias",
+    "activityExplanation": "Calculados no momento do relatório a partir de registros que o PicPeak já mantém; nada de novo é registrado. Cada um é um único número para toda a instalação, sem galerias, convidados, clientes, endereços IP ou horários.",
+    "listsTitle": "Listas fixas",
+    "recentUseLabel": "Usado nos últimos 30 dias"
   },
   "transfers": {
     "title": "PicTransfer",
@@ -9257,7 +9508,11 @@
       "acceptedTypes": "Aceitos: {{types}}",
       "someFailed": "Não foi possível armazenar estes arquivos. Tente enviá-los novamente: {{names}}",
       "removeFile": "Remover {{name}}",
-      "pacing": "O servidor pediu uma breve pausa. Continuando em {{seconds}} segundos…"
+      "pacing": "O servidor pediu uma breve pausa. Continuando em {{seconds}} segundos…",
+      "chooseFromGallery": "Escolher da galeria",
+      "takePhoto": "Tirar uma foto",
+      "browseFiles": "Procurar arquivos",
+      "pickerGroup": "Escolher origem do envio"
     },
     "newSend": "Enviar arquivos",
     "newRequest": "Solicitar arquivos",
@@ -9281,7 +9536,7 @@
     "codeIssued": "Código de envio gerado",
     "codeRevoked": "Código de envio revogado",
     "codeHint": "Opcional: um código curto que você pode ditar por telefone. O link completo acima sempre funciona.",
-    "unscannedNote": "Estes arquivos são armazenados exatamente como foram recebidos e nunca são abertos nem verificados pelo Epix. Verifique-os antes de usá-los ou repassá-los.",
+    "unscannedNote": "Estes arquivos são armazenados exatamente como foram recebidos e nunca são abertos nem verificados pelo PicPeak. Verifique-os antes de usá-los ou repassá-los.",
     "deleteRequestConfirmTitle": "Excluir a solicitação de arquivos?",
     "deleteRequestConfirmBody": "Isso remove o link de envio e exclui permanentemente todos os arquivos que o cliente enviou.",
     "tab": {
@@ -9405,10 +9660,10 @@
     "emptyTitle": "Nenhum fluxo de trabalho ainda"
   },
   "setup": {
-    "title": "Bem-vindo ao Epix",
+    "title": "Bem-vindo ao PicPeak",
     "tokenStepSubtitle": "Primeiro, digite seu token de configuração de uso único",
     "accountStepSubtitle": "Agora crie sua conta de administrador",
-    "usageSubtitle": "Como você vai usar o Epix?",
+    "usageSubtitle": "Como você vai usar o PicPeak?",
     "usageAlwaysOn": "Galerias, estatísticas e gerenciamento de usuários estão sempre incluídos. Escolha os extras abaixo — você pode alterá-los quando quiser em Configurações.",
     "usageGroupCrm": "Gestão de clientes",
     "usageGroupAccounting": "Contabilidade",
@@ -9418,7 +9673,7 @@
     "finish": "Concluir configuração",
     "featuresSaveFailed": "Não foi possível salvar suas escolhas de recursos — você pode defini-las depois em Configurações → Recursos.",
     "restoreStepSubtitle": "Restaurar a partir de um backup",
-    "restoreEntry": "Migrando de outro Epix?",
+    "restoreEntry": "Migrando de outro PicPeak?",
     "restoreEntryHint": "Restaure um backup .picpeak em vez de começar do zero.",
     "restoreIntro": "Envie um backup .picpeak para clonar outra instância nesta. Isso substitui tudo, exceto a conta que você acabou de criar.",
     "config": {
@@ -9447,7 +9702,7 @@
       "finish": "Concluir configuração",
       "saveFailed": "Algumas configurações não puderam ser salvas — verifique os valores abaixo ou use “Pular por enquanto” e conclua em Configurações.",
       "siteUrl": "Endereço público",
-      "siteUrlHint": "Onde seus clientes acessarão esta galeria. Preenchido com o endereço que você abriu agora — altere-o se for colocar o Epix atrás de um domínio ou proxy reverso. Você pode atualizá-lo a qualquer momento em Configurações → Geral.",
+      "siteUrlHint": "Onde seus clientes acessarão esta galeria. Preenchido com o endereço que você abriu agora — altere-o se for colocar o PicPeak atrás de um domínio ou proxy reverso. Você pode atualizá-lo a qualquer momento em Configurações → Geral.",
       "siteUrlInvalid": "Digite o endereço completo, incluindo http:// ou https://, por exemplo https://galeria.exemplo.com.br",
       "siteUrlRejected": "O servidor rejeitou este endereço. Use a origem completa, por exemplo https://galeria.exemplo.com.br ou http://192.168.1.50:3000.",
       "fromEmailRequiredPlaceholder": "Endereço do remetente (obrigatório)",
@@ -9471,11 +9726,11 @@
     },
     "usageReporting": {
       "subtitle": "Só mais uma coisa",
-      "intro": "Ajude a melhorar o Epix com relatórios opcionais de uso do produto. Os relatórios usam um ID de instalação pseudonimizado; revise exatamente o que é compartilhado antes de decidir.",
+      "intro": "Ajude a melhorar o PicPeak com relatórios opcionais de uso do produto. Os relatórios usam um ID de instalação pseudonimizado; revise exatamente o que é compartilhado antes de decidir.",
       "oneWayTitle": "O envio de relatórios fica sob o seu controle",
-      "oneWayDesc": "O Epix envia relatórios de uso assinados. Este canal não pode executar comandos na sua instalação. Fotos, nomes de clientes, e-mails e o rastreamento de visitantes das galerias ficam de fora.",
+      "oneWayDesc": "O PicPeak envia relatórios de uso assinados. Este canal não pode executar comandos na sua instalação. Fotos, nomes de clientes, e-mails e o rastreamento de visitantes das galerias ficam de fora.",
       "mutualTitle": "Veja o que os outros usam",
-      "mutualDesc": "Os participantes podem consultar combinações de recursos compartilhadas e totais de galerias/fotos, incluindo grupos de uma única instalação. O termo de consentimento explica o escopo completo.",
+      "mutualDesc": "Os participantes veem combinações agregadas de recursos e totais da instalação, somente para grupos de pelo menos cinco instalações; o mantenedor vê cada relatório pseudonimizado. A divulgação de consentimento explica o escopo completo.",
       "feedbackTitle": "Envie feedback diretamente",
       "feedbackDesc": "Envie feedback rápido ou sugestões de recursos diretamente ao mantenedor, pelas Configurações.",
       "enable": "Sim, quero participar",
@@ -9485,15 +9740,15 @@
     },
     "community": {
       "subtitle": "Tudo pronto",
-      "mission": "O Epix existe para que fotógrafos sejam donos de suas galerias e dos dados de seus clientes — no próprio servidor, sem mensalidades de SaaS. Obrigado por experimentar.",
+      "mission": "O PicPeak existe para que fotógrafos sejam donos de suas galerias e dos dados de seus clientes — no próprio servidor, sem mensalidades de SaaS. Obrigado por experimentar.",
       "bugTitle": "Encontrou um erro?",
       "bugDesc": "Abra uma issue e nós vamos analisar.",
       "featureTitle": "Quer um recurso?",
-      "featureDesc": "Conte para nós o que tornaria o Epix melhor para você.",
+      "featureDesc": "Conte para nós o que tornaria o PicPeak melhor para você.",
       "starTitle": "Gostou? Divulgue",
       "starDesc": "Conte para outros fotógrafos, compartilhe e dê uma estrela ao projeto no GitHub.",
       "supportTitle": "Apoie o desenvolvimento",
-      "supportDesc": "Opcional — pague um café para ajudar a manter o Epix.",
+      "supportDesc": "Opcional — pague um café para ajudar a manter o PicPeak.",
       "finish": "Concluir → Painel de controle"
     },
     "stepOf": "Etapa {{current}} de {{total}}",
@@ -9637,9 +9892,9 @@
     "statusUnknown": "Desconhecido",
     "checkoutMinimum": "O Stripe exige um mínimo de €0,50. Adicione outra foto ou escolha outro provedor de pagamento.",
     "paymentProvider": "Provedor de pagamento",
-    "promoReservationWindow": "Um checkout com promoção reserva o código da galeria por cerca de 30 minutos. Conclua o pagamento em uma única janela; se expirar, volte ao Epix para começar de novo.",
+    "promoReservationWindow": "Um checkout com promoção reserva o código da galeria por cerca de 30 minutos. Conclua o pagamento em uma única janela; se expirar, volte ao PicPeak para começar de novo.",
     "checkoutProviderHint": "Preços e disponibilidade são confirmados quando você continua. O pagamento é processado com segurança por {{provider}}.",
-    "snipcartFixedCart": "Suas fotos e a promoção estão fixadas no Snipcart. Feche o Snipcart para editá-las no Epix. Uma promoção reservada pode precisar expirar antes que você inicie outro checkout.",
+    "snipcartFixedCart": "Suas fotos e a promoção estão fixadas no Snipcart. Feche o Snipcart para editá-las no PicPeak. Uma promoção reservada pode precisar expirar antes que você inicie outro checkout.",
     "promoEmailInvalid": "Informe um endereço de e-mail válido.",
     "promoCodeInvalid": "O código está incorreto ou expirou. Solicite um novo código, se necessário.",
     "promoEmailLimited": "Aguarde antes de solicitar outro código.",
@@ -10288,7 +10543,7 @@
     }
   },
   "ledger": {
-    "intro": "Usado apenas para gerar a exportação para o contador — o Epix não mantém escrituração por partidas dobradas. O plano de contas e os códigos de IVA pré-cadastrados seguem o plano de contas suíço/liechtensteinense para PMEs (KMU-Kontenrahmen); ajuste-os conforme a configuração do seu contador.",
+    "intro": "Usado apenas para gerar a exportação para o contador — o PicPeak não mantém escrituração por partidas dobradas. O plano de contas e os códigos de IVA pré-cadastrados seguem o plano de contas suíço/liechtensteinense para PMEs (KMU-Kontenrahmen); ajuste-os conforme a configuração do seu contador.",
     "settingsSaved": "Mapeamentos salvos.",
     "saveDefaults": "Salvar mapeamentos",
     "accountType": {
@@ -10395,7 +10650,7 @@
       "declineRefund": "Recusar, reembolsar e avisar o cliente",
       "unlockNow": "Abrir agora",
       "galleryOpen": "A galeria \"{{name}}\" está aberta",
-      "galleryLocked": "A galeria \"{{name}}\" abre quando todas as faturas estiverem pagas no Epix",
+      "galleryLocked": "A galeria \"{{name}}\" abre quando todas as faturas estiverem pagas no PicPeak",
       "applyDeposit": "Lançar sinal",
       "depositInvoice": "Lançar o sinal em",
       "galleryUnlocked": "Galeria aberta.",
@@ -10493,7 +10748,7 @@
       }
     },
     "service": {
-      "unlockFullHint": "Considera as faturas do negócio no Epix. Se você fatura em outro lugar, escolha \"Imediatamente\" ou abra a galeria manualmente em CRM → Agendamentos.",
+      "unlockFullHint": "Considera as faturas do negócio no PicPeak. Se você fatura em outro lugar, escolha \"Imediatamente\" ou abra a galeria manualmente em CRM → Agendamentos.",
       "depositHint": "Pago com cartão pela conta Stripe em Configurações → Pagamentos. Sem o Stripe configurado, as solicitações chegam sem sinal.",
       "unlockOff": "Imediatamente",
       "unlockDeposit": "Assim que o sinal for pago",
@@ -11091,7 +11346,7 @@
     },
     "import": "Importar histórico",
     "importTitle": "Importar fatura antiga",
-    "importHelp": "Anexe um PDF de um sistema de cobrança anterior. O cliente vê este documento original no portal — o Epix não o gera novamente.",
+    "importHelp": "Anexe um PDF de um sistema de cobrança anterior. O cliente vê este documento original no portal — o PicPeak não o gera novamente.",
     "importedToast": "Fatura importada.",
     "importError": "Falha na importação",
     "importing": "Importando…",
@@ -11306,7 +11561,7 @@
     },
     "qrDisclaimer": {
       "title": "Boleto QR / dados bancários — verifique antes de usar",
-      "body": "O Epix é open source. Geramos o QR code e o bloco com o IBAN a partir dos valores que você digitou — não os validamos. Imprima uma fatura de teste e escaneie-a com o aplicativo do seu banco antes de enviar faturas reais. Não nos responsabilizamos por erros decorrentes do envio de faturas com dados incorretos."
+      "body": "O PicPeak é open source. Geramos o QR code e o bloco com o IBAN a partir dos valores que você digitou — não os validamos. Imprima uma fatura de teste e escaneie-a com o aplicativo do seu banco antes de enviar faturas reais. Não nos responsabilizamos por erros decorrentes do envio de faturas com dados incorretos."
     },
     "logoUploadedToast": "Logotipo do PDF enviado.",
     "logoConfirmClear": "Remover o logotipo do PDF? Será usado o logotipo da identidade visual, se houver um definido.",
@@ -11935,7 +12190,7 @@
       "outro": "Texto de encerramento (opcional)",
       "saveError": "Falha ao salvar",
       "savedToast": "Contrato salvo.",
-      "schriftformWarning": "Tipo de assinatura: assinatura eletrônica simples. Suficiente para contratos rotineiros de fotografia em CH / DE / AT / FL. NÃO é suficiente para documentos que exigem legalmente forma escrita qualificada, como fiança (DE § 766 BGB), contratos de crédito ao consumidor (DE § 492 BGB), contratos de trabalho por prazo determinado (DE § 14 Abs. 4 TzBfG) e similares. Nesses casos, é necessária uma assinatura eletrônica qualificada (QES), emitida por um prestador de serviços de confiança — o Epix não oferece QES. No Brasil, verifique com seu advogado quando é exigida assinatura com certificado ICP-Brasil.",
+      "schriftformWarning": "Tipo de assinatura: assinatura eletrônica simples. Suficiente para contratos rotineiros de fotografia em CH / DE / AT / FL. NÃO é suficiente para documentos que exigem legalmente forma escrita qualificada, como fiança (DE § 766 BGB), contratos de crédito ao consumidor (DE § 492 BGB), contratos de trabalho por prazo determinado (DE § 14 Abs. 4 TzBfG) e similares. Nesses casos, é necessária uma assinatura eletrônica qualificada (QES), emitida por um prestador de serviços de confiança — o PicPeak não oferece QES. No Brasil, verifique com seu advogado quando é exigida assinatura com certificado ICP-Brasil.",
       "searchCustomer": "Pesquisar por e-mail…",
       "systemBadge": "Sistema",
       "titleField": "Título do contrato",
@@ -11958,7 +12213,7 @@
       "hideInactive": "Ocultar inativos",
       "disclaimerTitle": "Apenas exemplos — peça a revisão do seu advogado",
       "disclaimerLink": "Ler o aviso legal do CRM",
-      "disclaimerBody": "Os blocos de \"Sistema\" pré-cadastrados foram escritos pelo mantenedor do Epix, não por um advogado. Eles servem apenas como ponto de partida — revise e adapte com o seu advogado cada bloco que pretende enviar. As edições nos blocos de sistema são salvas; substitua o texto pré-cadastrado pela versão revisada pelo advogado.",
+      "disclaimerBody": "Os blocos de \"Sistema\" pré-cadastrados foram escritos pelo mantenedor do PicPeak, não por um advogado. Eles servem apenas como ponto de partida — revise e adapte com o seu advogado cada bloco que pretende enviar. As edições nos blocos de sistema são salvas; substitua o texto pré-cadastrado pela versão revisada pelo advogado.",
       "sidebarHeading": "Blocos",
       "new": "Novo bloco",
       "systemBadge": "Sistema",
@@ -11989,6 +12244,20 @@
         "calloutTitle": "Uma tabela gerada automaticamente vem após o corpo",
         "calloutBody": "Quando este bloco é incluído em um contrato criado a partir de um orçamento, o PDF insere uma tabela real com os itens do orçamento de origem (nº, Descrição, Qtd., Unitário, Total) logo após o texto acima. Os subitens aparecem recuados com o marcador ↳. Contratos sem orçamento de origem omitem a tabela e exibem apenas o corpo.",
         "previewExample": "Exemplo do resultado gerado:"
+      },
+      "systemNames": {
+        "basics_service": "Objeto do contrato (foto/vídeo)",
+        "image_rights_private": "Direitos de imagem — uso privado",
+        "image_rights_commercial": "Direitos de imagem — uso comercial",
+        "model_release_private": "Cessão de imagem / direitos de personalidade — privado",
+        "model_release_commercial": "Cessão de imagem — comercial",
+        "model_release_minors": "Fotografia de menores",
+        "dsgvo_data_protection": "Proteção de dados (RGPD)",
+        "payment_terms_reference": "Condições de pagamento (referência)",
+        "cancellation_tiered": "Política de cancelamento (escalonada)",
+        "nda_mutual": "Confidencialidade (mútua)",
+        "closing_jurisdiction_ch": "Disposições finais (direito suíço)",
+        "closing_jurisdiction_de": "Disposições finais (direito alemão)"
       }
     },
     "templates": {

@@ -14,7 +14,9 @@ export type { FeatureKey, FeatureFlags };
 // hasn't run its migration yet on this instance).
 export const DEFAULT_FLAGS: FeatureFlags = {
   albumProducts: false,
+  albumDrafts: false,
   printSales: false,
+  printLabApi: false,
   galleries: true,
   // F.3 — these three are placeholders. The UI cards are locked
   // (lockedReason: NOT_YET_AVAILABLE) because the underlying flows
@@ -97,6 +99,10 @@ export const DEFAULT_FLAGS: FeatureFlags = {
   photoEditor: false,
   // Website builder (migration 379, issue 2618) - opt-in.
   websiteBuilder: false,
+  // Folders apart from filter categories (migration 395, issue 2742). On by default.
+  separateFolders: true,
+  // Several categories per photo (migration 396, issue 2742). On by default.
+  multiCategory: true,
 };
 
 export const FEATURE_FLAGS_QUERY_KEY = ['feature-flags'] as const;
@@ -137,6 +143,7 @@ function applyDependencyRules(flags: FeatureFlags): FeatureFlags {
   if (out.quotes === false) out.bills = false;     // bills depend on quotes
   if (out.calendar === false) out.calendarBooking = false;  // booking depends on calendar
   if (out.quotes === false) out.calendarBooking = false;    // accepting a request drafts a quote (#2440)
+  if (out.separateFolders === false) out.multiCategory = false; // several categories build on folders apart (issue 2742)
   // Invoices (Bills) force-enable the Accounting master — invoice VAT config +
   // hourly rate live under Settings → Accounting. Before the accounting→children
   // rule so sub-features keep their own state.

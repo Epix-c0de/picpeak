@@ -15,7 +15,7 @@ const { adminAuth } = require('../middleware/auth');
 const { getAuthCookieDomain } = require('../utils/tokenUtils');
 const { requirePermission, userHasAnyPermission, isSuperAdminUser } = require('../middleware/permissions');
 const { ForbiddenError } = require('../utils/errors');
-const { normalizeSlideshowFit } = require('../services/eventSettings');
+const { normalizeSlideshowFit, NEW_GALLERY_PHOTO_SORTS } = require('../services/eventSettings');
 const { clearMaintenanceCache } = require('../middleware/maintenance');
 const { clearSettingsCache, initializeRateLimiters, RATE_LIMIT_DEFAULTS } = require('../services/rateLimitService');
 const { SETTING_KEY: GALLERY_PASSWORD_SETTING, purgeRecoverablePasswords, purgePlanForSettingWrite } = require('../utils/galleryPasswordVault');
@@ -51,6 +51,7 @@ const watermarkGeneratorService = require('../services/watermarkGeneratorService
 
 const { getStoragePath } = require('../config/storage');
 const { normalizeStatusColors, STATUS_KEYS } = require('../utils/statusColors');
+const { WEBSITE_URL_MAX_LENGTH, isHttpWebsiteUrl } = require('../utils/websiteUrl');
 
 // Reserved first-run bootstrap keys — never writable through the generic
 // settings upserts in this file: setup_wizard_completed is a one-way marker
@@ -90,6 +91,7 @@ const landingPageInBuilder = () => isFlagAvailable('websiteBuilder');
 const isReservedSettingKey = (key) => RESERVED_SETTING_KEYS.includes(key)
   || key.startsWith('payments_')
   || key.startsWith('oidc_')
+  || key.startsWith('booking_calendar_')
   || key.startsWith('download_')
   || key.startsWith('transfer_upload_')
   // PUT /admin/system-health/status/settings is the only writer: it needs
@@ -139,8 +141,13 @@ const stripReservedSettingKeys = (settings) => {
 // the generic writers drop them. Writers only — the generic reads still
 // return these rows.
 const UPLOADED_LOGO_URL_KEYS = ['branding_logo_url', 'branding_logo_url_dark', 'branding_watermark_logo_url'];
+// branding_website_url is a link on every gallery: only PUT /branding writes
+// it, after checking it is an http(s) address (utils/websiteUrl). The generic
+// writers drop it like the logo URLs.
+const BRANDING_ROUTE_ONLY_KEYS = ['branding_website_url'];
 const stripUploadedLogoUrlKeys = (settings) => {
   for (const key of UPLOADED_LOGO_URL_KEYS) delete settings[key];
+  for (const key of BRANDING_ROUTE_ONLY_KEYS) delete settings[key];
   return settings;
 };
 // Keys owned by a dedicated, separately permission-checked writer. Those
@@ -1473,6 +1480,9 @@ router.put('/branding', adminAuth, requirePermission('settings.edit'), async (re
       // Footer overhaul (#441 + #440). Socials are URL strings (empty
       // hides the icon). Promo content is markdown (rendered via
       // marked → DOMPurify on the frontend, no raw HTML accepted).
+      // Studio website: the gallery's logo and studio name link to it
+      // (empty = no link).
+      website_url,
       facebook_url,
       instagram_url,
       whatsapp_url,
@@ -1517,6 +1527,19 @@ router.put('/branding', adminAuth, requirePermission('settings.edit'), async (re
     const normalizedPromoAlignment = allowedPromoAlignments.includes(promo_alignment)
       ? promo_alignment
       : 'center';
+
+    // website_url becomes a link on every gallery (logo + studio name), so
+    // only an absolute http(s) address is stored; empty clears it.
+    // Same rule as the Branding page (isAbsoluteHttpUrl): `https://` + a host.
+    if (website_url !== undefined && website_url !== null && String(website_url).trim() !== '') {
+      const website = String(website_url).trim();
+      if (website.length > WEBSITE_URL_MAX_LENGTH) {
+        return res.status(400).json({ error: `website_url must be at most ${WEBSITE_URL_MAX_LENGTH} characters` });
+      }
+      if (!isHttpWebsiteUrl(website)) {
+        return res.status(400).json({ error: 'website_url must be an http:// or https:// address' });
+      }
+    }
 
     // logo_url names the uploaded logo (POST /logo writes it as
     // /uploads/logos/<file>); the PDF logo resolver reads it. Anything else is
@@ -1566,6 +1589,7 @@ router.put('/branding', adminAuth, requirePermission('settings.edit'), async (re
       // Footer overhaul (#441 + #440). String fields normalize empty/
       // undefined → '' so the column is always a known type. Only persist
       // when the request actually included the key (partial PUTs).
+      ...(website_url !== undefined   && { website_url:   String(website_url   || '').trim() }),
       ...(facebook_url !== undefined  && { facebook_url:  String(facebook_url  || '').trim() }),
       ...(instagram_url !== undefined && { instagram_url: String(instagram_url || '').trim() }),
       ...(whatsapp_url !== undefined  && { whatsapp_url:  String(whatsapp_url  || '').trim() }),
@@ -1989,12 +2013,23 @@ async function prepareGeneralSettings(settings, ctx) {
       error: `event_default_guest_name_mode must be one of: ${GUEST_NAME_MODES.join(', ')}`
     };
   }
+  // Photo order for new galleries (not the photographer's own order).
+  if (Object.prototype.hasOwnProperty.call(settings, 'event_default_photo_sort')
+    && !NEW_GALLERY_PHOTO_SORTS.includes(settings.event_default_photo_sort)) {
+    return {
+      error: `event_default_photo_sort must be one of: ${NEW_GALLERY_PHOTO_SORTS.join(', ')}`
+    };
+  }
   if (Object.prototype.hasOwnProperty.call(settings, 'event_default_show_credits_to_guests')) {
     settings.event_default_show_credits_to_guests = isTrueInput(settings.event_default_show_credits_to_guests);
   }
   // First-visit walkthrough default for new galleries (issue 2551).
   if (Object.prototype.hasOwnProperty.call(settings, 'event_default_walkthrough_enabled')) {
     settings.event_default_walkthrough_enabled = isTrueInput(settings.event_default_walkthrough_enabled);
+  }
+  // Share button default for new galleries.
+  if (Object.prototype.hasOwnProperty.call(settings, 'event_default_allow_sharing')) {
+    settings.event_default_allow_sharing = isTrueInput(settings.event_default_allow_sharing);
   }
 
   // Folders (issue 1786) and two-stage delivery (issue 1562).

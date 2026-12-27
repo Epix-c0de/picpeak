@@ -16,6 +16,7 @@ import { usePermission } from '../../../hooks/usePermission';
 import { BillForm, type BillFormHandle, type BillFormState } from './BillEditorPage';
 import { DocumentLineageCard } from '../../../components/admin/DocumentLineageCard';
 import { billsService, isDraftInvoice } from '../../../services/bills.service';
+import { IncomingSourceTag } from '../../../components/admin/IncomingSourceTag';
 import { accountingService, type InvoiceRebillProof } from '../../../services/accounting.service';
 import { useFeatureFlags } from '../../../contexts/FeatureFlagsContext';
 import { formatMoney } from '../../../components/admin/LineItemsTable';
@@ -38,6 +39,8 @@ export const BillDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const { format: fmtDate } = useLocalizedDate();
   const { flags } = useFeatureFlags();
+  // The incoming invoice behind a re-billed line opens in the accounting inbox.
+  const canViewAccounting = usePermission('accounting.view');
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: ['invoice', id],
@@ -64,6 +67,7 @@ export const BillDetailPage: React.FC = () => {
   const [sendProofs, setSendProofs] = useState<InvoiceRebillProof[]>([]);
   const [selectedProofIds, setSelectedProofIds] = useState<Set<number>>(new Set());
   const [sending, setSending] = useState(false);
+  const [busyStripeAction, setBusyStripeAction] = useState<string | null>(null);
 
   // Pre-build the line-item rows once per data change. Previously this
   // was an inline IIFE inside the JSX, rebuilding the array (and N
@@ -92,6 +96,11 @@ export const BillDetailPage: React.FC = () => {
       const quantityText = isDiscount
         ? ''
         : li.unit === 'flat' ? unitLabel : `${Number(li.quantity)}${unitLabel ? ` ${unitLabel}` : ''}`;
+      const phoneQuantity = isDiscount || !quantityText
+        ? ''
+        : priceless || li.unit === 'flat'
+          ? quantityText
+          : `${quantityText} × ${formatMoneyMinor(Number(li.unitPriceMinor || 0), currency)}`;
       rows.push(
         <tr
           key={`row-${li.id ?? li.position}`}
@@ -99,15 +108,23 @@ export const BillDetailPage: React.FC = () => {
             isSub ? 'text-muted' : ''
           }`}
         >
-          <td className="py-2">{isDiscount ? '' : isSub ? `${topCount}.${subCount}` : topCount}</td>
-          <td className="py-2">{quantityText}</td>
-          <td className={`py-2 whitespace-pre-line ${isSub ? 'pl-6' : ''}`}>
+          <td className="hidden sm:table-cell py-2">{isDiscount ? '' : isSub ? `${topCount}.${subCount}` : topCount}</td>
+          <td className="hidden sm:table-cell py-2">{quantityText}</td>
+          <td className={`py-2 whitespace-pre-line [overflow-wrap:anywhere] ${isSub ? 'pl-6' : ''}`}>
             {isSub ? '• ' : ''}{li.description}
+            {/* Phones drop the #, quantity and unit columns so the card
+                fits 390px; quantity and unit price move under the text. */}
+            {phoneQuantity && (
+              <span className="block sm:hidden text-xs text-muted tabular-nums">{phoneQuantity}</span>
+            )}
+            {li.sourceIncomingInvoice && (
+              <IncomingSourceTag source={li.sourceIncomingInvoice} linked={canViewAccounting} />
+            )}
           </td>
-          <td className="py-2 text-right tabular-nums">
+          <td className="hidden sm:table-cell py-2 text-right tabular-nums">
             {priceless || isDiscount ? '' : formatMoneyMinor(Number(li.unitPriceMinor || 0), currency)}
           </td>
-          <td className={`py-2 text-right tabular-nums ${isSub ? 'italic' : ''}`}>
+          <td className={`py-2 pl-3 text-right tabular-nums whitespace-nowrap ${isSub ? 'italic' : ''}`}>
             {priceless
               ? ''
               : isSub
@@ -119,20 +136,22 @@ export const BillDetailPage: React.FC = () => {
       if (li.detailsText && String(li.detailsText).trim().length > 0) {
         rows.push(
           <tr key={`details-${li.id ?? li.position}`} className="border-b border-line-faint">
-            <td className="py-1"></td>
-            <td className="py-1"></td>
+            <td className="hidden sm:table-cell py-1"></td>
+            <td className="hidden sm:table-cell py-1"></td>
+            {/* Description + total on phones; the unit column joins from sm up. */}
             <td
-              className={`py-1 text-xs italic text-muted whitespace-pre-line ${isSub ? 'pl-10' : 'pl-4'}`}
-              colSpan={3}
+              className={`py-1 text-xs italic text-muted whitespace-pre-line [overflow-wrap:anywhere] ${isSub ? 'pl-10' : 'pl-4'}`}
+              colSpan={2}
             >
               {li.detailsText}
             </td>
+            <td className="hidden sm:table-cell py-1"></td>
           </tr>
         );
       }
     }
     return rows;
-  }, [data, t]);
+  }, [data, t, canViewAccounting]);
 
   const confirm = useConfirm();
   const canManage = usePermission('bills.manage');
@@ -433,6 +452,11 @@ export const BillDetailPage: React.FC = () => {
             {t('bills.needsGbpRateBody', 'A UK VAT invoice in {{currency}} also states its VAT in GBP. Enter the rate below; until then it can\'t be sent, and a scheduled send waits.', { currency: inv.currency })}
           </Notice>
         )}
+        {inv.status === 'scheduled' && inv.lastSendError && (
+          <Notice tone="danger" title={t('bills.sendFailedTitle', 'Scheduled send failed.')}>
+            {inv.lastSendError}
+          </Notice>
+        )}
         {inv.kind === 'storno' && inv.cancelsInvoiceId && (
           <Notice tone="neutral">
             {t('bills.stornoCancelsLabel', 'This Stornorechnung cancels invoice')}{' '}
@@ -497,16 +521,18 @@ export const BillDetailPage: React.FC = () => {
 
           <Card>
             <h3 className="font-semibold mb-3">{t('bills.section.lineItems', 'Line items')}</h3>
-            <table className="w-full text-sm">
-              <thead><tr className="border-b border-line">
-                <th className="text-left py-2">#</th>
-                <th className="text-left py-2">{t('crm.lineItems.quantity', 'Qty')}</th>
-                <th className="text-left py-2">{t('crm.lineItems.description', 'Description')}</th>
-                <th className="text-right py-2">{t('crm.lineItems.unitPrice', 'Unit')}</th>
-                <th className="text-right py-2">{t('crm.lineItems.total', 'Total')}</th>
-              </tr></thead>
-              <tbody>{lineItemRows}</tbody>
-            </table>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="border-b border-line">
+                  <th className="hidden sm:table-cell text-left py-2">#</th>
+                  <th className="hidden sm:table-cell text-left py-2">{t('crm.lineItems.quantity', 'Qty')}</th>
+                  <th className="text-left py-2">{t('crm.lineItems.description', 'Description')}</th>
+                  <th className="hidden sm:table-cell text-right py-2">{t('crm.lineItems.unitPrice', 'Unit')}</th>
+                  <th className="text-right py-2 pl-3">{t('crm.lineItems.total', 'Total')}</th>
+                </tr></thead>
+                <tbody>{lineItemRows}</tbody>
+              </table>
+            </div>
           </Card>
 
           <Card>
@@ -520,9 +546,85 @@ export const BillDetailPage: React.FC = () => {
                   : t('bills.depositAlert.refunded', 'The booking deposit {{reference}} is booked here as paid, but it was refunded since. Record a negative payment, or cancel the invoice with a Storno.', { reference: a.reference })}
               </p>
             ))}
+            {(data.stripeAlerts || []).map((a) => {
+              const ref = a.paymentIntentId || a.checkoutSessionId || `#${a.attemptId}`;
+              const isAcknowledged = Boolean(a.acknowledgedAt) && !a.recoveryNeedsAttention;
+              const hasRefund = Number(a.refundedAmountMinor || 0) > 0;
+              const hasActiveDispute = a.status === 'disputed'
+                || (Boolean(a.disputeStatus) && !['won', 'warning_closed'].includes(a.disputeStatus!));
+              const messages: Array<{ key: string; text: string }> = [];
+
+              if (a.reviewReason === 'overpaid_cross_method') {
+                messages.push({
+                  key: 'reason',
+                  text: t('bills.stripeAlert.overpaidCrossMethod', 'A Stripe card payment ({{reference}}) overlapped with another recorded payment on this invoice. Both transactions are recorded in the payment log; refund the overpayment in Stripe and record an accounting correction or Storno.', { reference: ref }),
+                });
+              } else if (a.reviewReason === 'paid_after_cancel') {
+                messages.push({
+                  key: 'reason',
+                  text: t('bills.stripeAlert.paidAfterCancel', 'A Stripe card payment ({{reference}}) arrived after this invoice was cancelled. It was not applied to the cancelled invoice; refund the charge in Stripe.', { reference: ref }),
+                });
+              } else if (a.reviewReason === 'amount_mismatch' || a.reviewReason === 'currency_mismatch' || a.reviewReason === 'account_mismatch') {
+                messages.push({
+                  key: 'reason',
+                  text: t('bills.stripeAlert.mismatch', 'Stripe payment {{reference}} did not match the expected invoice amount, currency, or account and was held for review instead of auto-settling.', { reference: ref }),
+                });
+              } else if (a.reviewReason === 'refund_failed') {
+                messages.push({
+                  key: 'reason',
+                  text: t('bills.stripeAlert.refundFailed', 'Stripe reported that a refund failed for payment {{reference}}. Check the refund in Stripe Dashboard.', { reference: ref }),
+                });
+              } else if (a.reviewReason === 'invoice_not_issued') {
+                messages.push({
+                  key: 'reason',
+                  text: t('bills.stripeAlert.invoiceNotIssued', 'A Stripe card payment ({{reference}}) arrived while this invoice was not yet issued. It was held for review instead of auto-settling.', { reference: ref }),
+                });
+              } else if (a.reviewReason === 'recovery_failed' || (a.recoveryNeedsAttention && !hasRefund && !hasActiveDispute)) {
+                messages.push({
+                  key: 'reason',
+                  text: t('bills.stripeAlert.recoveryFailed', 'Stripe payment reconciliation needs attention for {{reference}}. Use "Check with Stripe" or inspect the session in Stripe Dashboard.', { reference: ref }),
+                });
+              }
+
+              if (hasRefund) {
+                messages.push({
+                  key: 'refund',
+                  text: t('bills.stripeAlert.refunded', 'Stripe reported a refund ({{refunded}} of {{received}}) for payment {{reference}}. The original payment log entry was kept intact; record a Storno or accounting adjustment as needed.', {
+                    refunded: formatMoneyMinor(Number(a.refundedAmountMinor || 0), a.currency),
+                    received: formatMoneyMinor(Number(a.receivedAmountMinor ?? a.amountMinor), a.currency),
+                    reference: ref,
+                  }),
+                });
+              }
+              if (hasActiveDispute) {
+                messages.push({
+                  key: 'dispute',
+                  text: t('bills.stripeAlert.disputed', 'Stripe reported a card dispute ({{disputeStatus}}) for payment {{reference}}. Review in Stripe Dashboard and record a Storno or adjustment if lost.', {
+                    disputeStatus: a.disputeStatus || a.status,
+                    reference: ref,
+                  }),
+                });
+              }
+
+              return messages.map((m) => (
+                <p
+                  key={`${a.attemptId}-${m.key}`}
+                  role={isAcknowledged ? 'status' : 'alert'}
+                  className={`mb-3 rounded-lg border p-3 text-sm ${isAcknowledged ? 'border-line bg-subtle text-soft' : 'border-danger-line bg-danger-soft text-danger-text'}`}
+                >
+                  {m.text}
+                  {isAcknowledged && (
+                    <span className="ml-2 font-medium">
+                      ({t('bills.stripeAlert.reviewedOn', 'Reviewed {{date}}', { date: fmtDate(a.acknowledgedAt!) })})
+                    </span>
+                  )}
+                </p>
+              ));
+            })}
             {data.payments.length === 0 ? (
               <p className="text-sm text-muted">{t('bills.noPayments', 'No payments recorded yet.')}</p>
             ) : (
+              <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead><tr className="border-b border-line">
                   {/* Per-cell horizontal padding so the right-aligned
@@ -548,6 +650,79 @@ export const BillDetailPage: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+              </div>
+            )}
+            {(data.stripePayments || []).length > 0 && (
+              <div className="mt-5 pt-4 border-t border-line">
+                <h4 className="font-medium text-sm mb-3">{t('bills.stripe.sectionTitle', 'Online card payments (Stripe)')}</h4>
+                <ul className="divide-y divide-line-faint">
+                  {(data.stripePayments || []).map((a) => (
+                    <li key={a.id} className="py-3 flex flex-wrap items-start justify-between gap-3 text-sm">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium tabular-nums">
+                            {formatMoneyMinor(Number(a.receivedAmountMinor ?? a.amountMinor), a.currency)}
+                          </span>
+                          <Badge tone={a.status === 'settled' ? 'success' : ['needs_review', 'disputed', 'refunded', 'partially_refunded', 'failed'].includes(a.status) ? 'danger' : 'info'}>
+                            {t(`bills.stripe.status.${a.status}`, a.status)}
+                          </Badge>
+                          <Badge tone={a.testMode ? 'warning' : 'neutral'}>
+                            {a.testMode ? t('bills.stripe.modeTest', 'Test') : t('bills.stripe.modeLive', 'Live')}
+                          </Badge>
+                          <span className="text-xs text-muted whitespace-nowrap">
+                            {fmtDate(a.paidAt || a.createdAt)}
+                          </span>
+                        </div>
+                        <div className="font-mono text-xs text-soft break-all">
+                          {a.paymentIntentId || a.checkoutSessionId || '—'}
+                        </div>
+                      </div>
+                      {canManage && (
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            isLoading={busyStripeAction === `reconcile:${a.id}`}
+                            disabled={busyStripeAction === `ack:${a.id}`}
+                            onClick={() => {
+                              setBusyStripeAction(`reconcile:${a.id}`);
+                              void billsService.reconcileStripeAttempt(inv.id, a.id)
+                                .then(() => {
+                                  toast.success(t('bills.stripe.reconciled', 'Checked with Stripe'));
+                                  void qc.invalidateQueries({ queryKey: ['invoice', id] });
+                                })
+                                .catch((err: any) => toast.error(err?.response?.data?.error || err.message || t('bills.stripe.reconcileFailed', 'Could not check with Stripe')))
+                                .finally(() => setBusyStripeAction((cur) => (cur === `reconcile:${a.id}` ? null : cur)));
+                            }}
+                          >
+                            {t('bills.stripe.checkWithStripe', 'Check with Stripe')}
+                          </Button>
+                          {a.recoveryNeedsAttention && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              isLoading={busyStripeAction === `ack:${a.id}`}
+                              disabled={busyStripeAction === `reconcile:${a.id}`}
+                              onClick={() => {
+                                setBusyStripeAction(`ack:${a.id}`);
+                                void billsService.acknowledgeStripeAttempt(inv.id, a.id)
+                                  .then(() => {
+                                    toast.success(t('bills.stripe.acknowledged', 'Marked reviewed'));
+                                    void qc.invalidateQueries({ queryKey: ['invoice', id] });
+                                  })
+                                  .catch((err: any) => toast.error(err?.response?.data?.error || err.message || t('bills.stripe.acknowledgeFailed', 'Could not mark reviewed')))
+                                  .finally(() => setBusyStripeAction((cur) => (cur === `ack:${a.id}` ? null : cur)));
+                              }}
+                            >
+                              {t('bills.stripe.markReviewed', 'Mark reviewed')}
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </Card>
             </>

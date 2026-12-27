@@ -123,6 +123,11 @@ export interface CustomerAccountSummary {
   marketingOptOut?: boolean;
   /** When the customer opted out. null while they are still subscribed. */
   marketingOptOutAt?: string | null;
+  /** WhatsApp consent (migration 394). Opt-IN: nothing is sent to this
+   *  customer by WhatsApp unless it is on and a phone number is set. */
+  whatsappOptIn?: boolean;
+  /** When the opt-in was switched on. null while it is off. */
+  whatsappOptInAt?: string | null;
   /** No administrative emails (migration 300): quote / contract / invoice
    *  mail to this customer is logged as suppressed instead of sent. */
   noAdminEmails?: boolean;
@@ -193,6 +198,7 @@ export interface CustomerInvitePrefill {
   /** ISO 639 / BCP-47 locale code. Defaults at insert time to the
    *  business profile's default_locale when not supplied. */
   preferred_language?: string;
+  customer_kind?: 'business' | 'consumer' | null;
 }
 
 export interface CustomerInvitationSummary {
@@ -400,6 +406,8 @@ export const customerAdminService = {
       // Newsletter consent (migration 199, #1264). Admin-settable so a
       // customer who unsubscribes by phone can be honoured immediately.
       marketingOptOut: 'marketing_opt_out',
+      // WhatsApp consent (migration 394).
+      whatsappOptIn: 'whatsapp_opt_in',
       // No administrative emails (migration 300).
       noAdminEmails: 'no_admin_emails',
     };

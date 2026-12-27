@@ -26,12 +26,14 @@ import { parseISO } from 'date-fns';
 import { useInView } from 'react-intersection-observer';
 
 import type { BaseGalleryLayoutProps } from './BaseGalleryLayout';
-import type { Photo } from '../../../types';
+import type { Photo, PhotoCategory } from '../../../types';
+import { photoCategoryIds, photoCategoryNames } from '../photoCategories';
 import { PoweredBy } from '../../common';
 import { thumbnailUrlForTile } from '../imageTiers';
 import { TileImage } from '../TileImage';
 import { PhotoLabelsProvider, usePhotoLabels } from '../PhotoLabels';
 import { feedbackService } from '../../../services/feedback.service';
+import { runWithFeedbackIdentity } from '../hooks/ensureFeedbackIdentity';
 import { BulkRatingPopover } from '../BulkRatingPopover';
 import { PhotoReactions } from '../PhotoReactions';
 import { useGuestIdentityOptional } from '../../../contexts/GuestIdentityContext';
@@ -94,6 +96,7 @@ interface PhotoCardProps {
   // Issue 2777: the indicator chips follow these, like the Like button.
   allowRatings?: boolean;
   allowFavorites?: boolean;
+  allowComments?: boolean;
   index: number;
   /** The client's hide/show handler (issue 1992); set only for the client. */
   onToggleVisibility?: (photoId: number, currentVisibility: string) => void;
@@ -121,6 +124,7 @@ const PhotoCard: React.FC<PhotoCardProps> = ({
   allowLikes = false,
   allowRatings = false,
   allowFavorites = false,
+  allowComments = false,
   index,
   onToggleVisibility,
   revealed,
@@ -154,13 +158,14 @@ const PhotoCard: React.FC<PhotoCardProps> = ({
     : null) || photo.thumbnail_url || photo.url;
   const photoLabels = usePhotoLabels();
 
-  const likeCount = photo.like_count ?? 0;
-  // An average left over from before ratings were switched off is not shown
-  // (issue 2777).
+  // Likes, ratings, favorites or comments left over from before a switch was
+  // turned off are not shown (issue 2777).
+  const likeCount = allowLikes ? (photo.like_count ?? 0) : 0;
+  const likedShown = allowLikes && isLiked;
   const averageRating = allowRatings ? (photo.average_rating ?? 0) : 0;
   const favoriteCount = allowFavorites ? (photo.favorite_count ?? 0) : 0;
-  const commentCount = photo.comment_count ?? 0;
-  const hasIndicators = likeCount > 0 || averageRating > 0 || commentCount > 0 || isLiked || favoriteCount > 0;
+  const commentCount = allowComments ? (photo.comment_count ?? 0) : 0;
+  const hasIndicators = likeCount > 0 || averageRating > 0 || commentCount > 0 || likedShown || favoriteCount > 0;
 
   return (
     <motion.div
@@ -267,7 +272,7 @@ const PhotoCard: React.FC<PhotoCardProps> = ({
       {/* Feedback Indicators */}
       {feedbackEnabled && hasIndicators && (
         <div className="gallery-premium-feedback">
-          {(likeCount > 0 || isLiked) && (
+          {(likeCount > 0 || likedShown) && (
             <span className="gallery-premium-feedback-indicator" title={t('gallery.tile.liked', 'Liked')}>
               <Heart className="w-3.5 h-3.5 text-danger" fill="currentColor" />
             </span>
@@ -296,6 +301,8 @@ const PhotoCard: React.FC<PhotoCardProps> = ({
 interface GalleryPremiumLayoutProps extends BaseGalleryLayoutProps {
   heroPhotoOverride?: Photo | null;
   suppressEmptyState?: boolean;
+  /** The gallery's categories, for the names of a photo's other categories (issue 2742). */
+  categories?: PhotoCategory[];
 }
 
 export const GalleryPremiumLayout: React.FC<GalleryPremiumLayoutProps> = ({
@@ -304,6 +311,7 @@ export const GalleryPremiumLayout: React.FC<GalleryPremiumLayoutProps> = ({
   emptyIsFiltered = false,
   afterGrid,
   beforeGrid,
+  categories: galleryCategories,
   photos,
   slug,
   onPhotoClick: _onPhotoClick,
@@ -397,36 +405,50 @@ export const GalleryPremiumLayout: React.FC<GalleryPremiumLayoutProps> = ({
   const [showIdentityModal, setShowIdentityModal] = useState(false);
   const [pendingLikePhotoId, setPendingLikePhotoId] = useState<number | null>(null);
 
+  // Every category's current name by id, so a photo's other categories
+  // (issue 2742) count for the tabs as its primary one does.
+  const nameById = useMemo(() => new Map((galleryCategories || [])
+    .filter((category) => !category.is_folder)
+    .map((category) => [String(category.id), category.name])), [galleryCategories]);
+  const namesOf = useCallback((photo: Photo) => photoCategoryNames(photo, nameById), [nameById]);
+
   // Get unique categories from photos
   const categories = useMemo(() => {
     const cats = new Set<string>();
-    photos.forEach(photo => {
-      if (photo.category_name) {
-        cats.add(photo.category_name);
-      }
-    });
+    photos.forEach(photo => namesOf(photo).forEach((name) => cats.add(name)));
     return Array.from(cats);
-  }, [photos]);
+  }, [photos, namesOf]);
 
   // The chosen tab's current name: what its category is called now.
   const activeCategory = useMemo(() => {
     if (!activeTab) return null;
+    if (activeTab.categoryId != null && nameById.has(String(activeTab.categoryId))) {
+      return nameById.get(String(activeTab.categoryId))!;
+    }
     const current = activeTab.categoryId == null ? undefined
       : photos.find((photo) => photo.category_id != null && Number(photo.category_id) === activeTab.categoryId);
     return current?.category_name || activeTab.name;
-  }, [photos, activeTab]);
+  }, [photos, activeTab, nameById]);
   const chooseCategory = (name: string | null) => {
     if (name === null) return setActiveTab(null);
+    // The id from a photo on screen first (codex review): a global and an
+    // event category can share a name, and only the one shown here is meant.
+    const shownId = photos.flatMap((photo) => photoCategoryIds(photo))
+      .find((id) => nameById.get(String(id)) === name);
+    const known = [...nameById.entries()].find(([, n]) => n === name);
     const first = photos.find((photo) => photo.category_name === name);
-    setActiveTab({ categoryId: first?.category_id != null ? Number(first.category_id) : null, name });
+    const categoryId = shownId != null ? Number(shownId)
+      : known ? Number(known[0]) : first?.category_id != null ? Number(first.category_id) : null;
+    setActiveTab({ categoryId, name });
   };
 
   // Filter photos by active category. Tabs group by name, as before: two
-  // categories that share one are one tab.
+  // categories that share one are one tab. A photo is in every tab of its
+  // categories (issue 2742).
   const filteredPhotos = useMemo(() => {
     if (!activeCategory) return photos;
-    return photos.filter(photo => photo.category_name === activeCategory);
-  }, [photos, activeCategory]);
+    return photos.filter(photo => namesOf(photo).includes(activeCategory));
+  }, [photos, activeCategory, namesOf]);
 
   const currentLightboxPhoto = lightboxIndex >= 0 ? filteredPhotos[lightboxIndex] : null;
   // The row above the photos acts on what the category tab leaves (issues
@@ -573,6 +595,7 @@ export const GalleryPremiumLayout: React.FC<GalleryPremiumLayoutProps> = ({
         allowLikes={!!feedbackOptions?.allowLikes}
         allowRatings={!!feedbackOptions?.allowRatings}
         allowFavorites={!!feedbackOptions?.allowFavorites}
+        allowComments={!!feedbackOptions?.allowComments}
         index={photoIndex}
         onToggleVisibility={isClient ? onToggleVisibility : undefined}
         revealed={photos.length >= WINDOW_MIN_PHOTOS ? revealedRef.current : undefined}
@@ -628,20 +651,23 @@ export const GalleryPremiumLayout: React.FC<GalleryPremiumLayoutProps> = ({
   }, [filteredPhotos, allowDownloads, showOriginalFilename, photoLabels, imageDimensions, t]);
   const showCaptions = showOriginalFilename || photoLabels.neutral || slides.some((slide) => !!slide.description);
 
-  const handleLike = useCallback(async (photo: Photo, e: React.MouseEvent) => {
+  const handleLike = useCallback((photo: Photo, e: React.MouseEvent) => {
     e.stopPropagation();
-
-    if (guestIdentity?.identityMode === 'guest') {
-      try {
-        await guestIdentity.ensureIdentity();
-      } catch {
-        return;
-      }
+    void runWithFeedbackIdentity({
+      guestIdentity,
+      requireNameEmail: !!feedbackOptions?.requireNameEmail,
+      savedIdentity,
+      onPrompt: () => {
+        setPendingLikePhotoId(photo.id);
+        setShowIdentityModal(true);
+      },
+    }, async (gate) => {
       // Toggle — server /feedback like is a toggle (#590).
       toggleLikedOptimistically(photo.id);
       try {
         await feedbackService.submitFeedback(slug, String(photo.id), {
           feedback_type: 'like',
+          ...gate.payload,
         });
         likeSettled(photo.id);
       } catch (err) {
@@ -651,29 +677,7 @@ export const GalleryPremiumLayout: React.FC<GalleryPremiumLayoutProps> = ({
         likeFailed(photo.id);
         if (!feedbackLockKind(err)) console.warn('Like submit failed', err);
       }
-      return;
-    }
-
-    if (feedbackOptions?.requireNameEmail && !savedIdentity) {
-      setPendingLikePhotoId(photo.id);
-      setShowIdentityModal(true);
-      return;
-    }
-
-    // Optimistic update — toggle, not add (#590).
-    toggleLikedOptimistically(photo.id);
-
-    try {
-      await feedbackService.submitFeedback(slug, String(photo.id), {
-        feedback_type: 'like',
-        guest_name: savedIdentity?.name,
-        guest_email: savedIdentity?.email,
-      });
-      likeSettled(photo.id);
-    } catch (err) {
-      likeFailed(photo.id);
-      if (!feedbackLockKind(err)) console.warn('Like submit failed', err);
-    }
+    });
   }, [slug, savedIdentity, feedbackOptions, guestIdentity, toggleLikedOptimistically, likeSettled, likeFailed]);
 
   const handleIdentitySubmit = useCallback(async (name: string, email: string) => {

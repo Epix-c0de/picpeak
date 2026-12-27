@@ -12,9 +12,11 @@ import { DynamicFavicon } from '../common/DynamicFavicon';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useGuestIdentityOptional } from '../../contexts/GuestIdentityContext';
 import { GalleryConfirmDialog } from './GalleryConfirmDialog';
-import { buildResourceUrl } from '../../utils/url';
+import { buildResourceUrl, safeWebsiteUrl } from '../../utils/url';
 import { cmsService, type PublicCMSPage } from '../../services/cms.service';
 import type { HeaderStyleType } from '../../types/theme.types';
+import { ShareButton } from './ShareButton';
+import { BrandLink } from './BrandLink';
 
 interface GalleryLayoutProps {
   event: {
@@ -59,6 +61,8 @@ interface GalleryLayoutProps {
     logo_display_hero?: boolean;
     logo_display_mode?: 'logo_only' | 'text_only' | 'logo_and_text';
     // Footer overhaul (#441 + #440). Empty strings hide each socials icon.
+    // Studio website: logo + name link to it in a new tab (empty = no link).
+    website_url?: string;
     facebook_url?: string;
     instagram_url?: string;
     whatsapp_url?: string;
@@ -89,6 +93,11 @@ interface GalleryLayoutProps {
   onHeaderDownload?: () => void;
   /** Number of selected photos when selection mode is active (> 0 routes CTA to selected download). */
   headerDownloadCount?: number;
+  /**
+   * The gallery's share link for the header Share button, just left of
+   * Download in every header style; absent or null hides the button.
+   */
+  shareUrl?: string | null;
   headerExtra?: React.ReactNode;
   menuButton?: React.ReactNode;
   /** A gallery opened from the customer portal: the way back, leftmost in the bar. */
@@ -149,6 +158,7 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
   showHeaderDownload = false,
   onHeaderDownload,
   headerDownloadCount = 0,
+  shareUrl,
   headerExtra,
   menuButton,
   showBackToAccount = false,
@@ -167,10 +177,18 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
   // Dark-mode logo variant. Symmetric fallback: a single uploaded logo
   // serves both modes (dark → dark||light, light → light||dark).
   // The gallery's own logo, when it has one, wins over both.
-  const brandLogoUrl = eventLogoUrl || (theme.colorMode === 'dark'
+  const studioLogoUrl = theme.colorMode === 'dark'
     ? (brandingSettings?.logo_url_dark || brandingSettings?.logo_url)
-    : (brandingSettings?.logo_url || brandingSettings?.logo_url_dark));
+    : (brandingSettings?.logo_url || brandingSettings?.logo_url_dark);
+  const brandLogoUrl = eventLogoUrl || studioLogoUrl;
+  const websiteHref = safeWebsiteUrl(brandingSettings?.website_url);
+  // The logo links to the studio website only when it is the studio's own
+  // logo: not a gallery's own logo (#2713), not the default PicPeak logo.
+  // The studio name links either way.
+  const logoHref = !eventLogoUrl && studioLogoUrl ? websiteHref : undefined;
   const guestIdentity = useGuestIdentityOptional();
+  // The server sends a path when no public site URL is configured.
+  const resolvedShareUrl = shareUrl ? new URL(shareUrl, window.location.origin).href : null;
   const [forgetOpen, setForgetOpen] = React.useState(false);
 
   // Footer legal-link config. Cached aggressively because the toggle state
@@ -386,40 +404,51 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
                 {menuButton}
               </div>
             )}
-            <div className="flex items-center justify-between gap-2 sm:gap-4">
+            {/* flex-wrap: a crowded phone header (language, upload, share,
+                download, logout) moves its buttons to a second row instead of
+                squeezing the title to nothing and pushing Logout off screen. */}
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-4">
               {/* Left side - Logo (menu lives in the absolute wrapper above) */}
               <div className={`flex items-center gap-2 sm:gap-4 flex-shrink-0 ${menuButton ? 'pl-12 sm:pl-14' : ''}`}>
                 {backToAccount}
                 {/* Logo - Show custom logo or fallback to PicPeak logo */}
                 {shouldShowLogo('header') && (
                   <div className={`gallery-logo-wrapper flex-shrink-0 flex items-center gap-2 ${brandingSettings?.logo_position === 'center' ? 'flex-1' : ''} ${getLogoPositionClass()}`}>
-                    <img
-                      src={brandLogoUrl ?
-                        buildResourceUrl(brandLogoUrl) :
-                        '/picpeak-logo-transparent.png'
-                      }
-                      alt={brandingSettings?.company_name || 'Epix'}
-                      className={`gallery-logo ${headerLogoSize.className} w-auto object-contain`}
-                      style={headerLogoSize.style}
-                    />
-                    {shouldShowCompanyName() && brandingSettings?.company_name && (
-                      <span className="hidden sm:inline text-lg font-semibold text-theme">
-                        {brandingSettings.company_name}
-                      </span>
-                    )}
+                    <BrandLink href={logoHref} className="flex items-center gap-2">
+                      <img
+                        src={brandLogoUrl ?
+                          buildResourceUrl(brandLogoUrl) :
+                          '/picpeak-logo-transparent.png'
+                        }
+                        alt={brandingSettings?.company_name || 'PicPeak'}
+                        className={`gallery-logo ${headerLogoSize.className} w-auto object-contain`}
+                        style={headerLogoSize.style}
+                      />
+                      {shouldShowCompanyName() && brandingSettings?.company_name && (
+                        // In the logo's link the logo's alt already names the
+                        // studio, so the visible name is not read twice.
+                        <BrandLink href={logoHref ? undefined : websiteHref}>
+                          <span className="hidden sm:inline text-lg font-semibold text-theme" aria-hidden={logoHref ? true : undefined}>
+                            {brandingSettings.company_name}
+                          </span>
+                        </BrandLink>
+                      )}
+                    </BrandLink>
                   </div>
                 )}
                 {!shouldShowLogo('header') && shouldShowCompanyName() && brandingSettings?.company_name && (
                   <div className={`flex-shrink-0 ${brandingSettings?.logo_position === 'center' ? 'flex-1' : ''} ${getLogoPositionClass()}`}>
-                    <span className="text-lg font-semibold text-theme">
-                      {brandingSettings.company_name || 'Epix'}
-                    </span>
+                    <BrandLink href={websiteHref}>
+                      <span className="text-lg font-semibold text-theme">
+                        {brandingSettings.company_name || 'PicPeak'}
+                      </span>
+                    </BrandLink>
                   </div>
                 )}
               </div>
               
               {/* Center - Event info */}
-              <div className="flex-1 min-w-0 text-center sm:text-left">
+              <div className="flex-1 min-w-[6rem] text-center sm:text-left">
                 <h1 
                   className="text-base sm:text-lg lg:text-xl font-bold text-theme leading-tight truncate"
                   style={{ fontFamily: headingFontFamily }}
@@ -429,7 +458,7 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
                 {/* Bilingual title (issue 2550): its own line, so both truncate. */}
                 <GallerySecondaryText kind="title" className="!text-xs sm:!text-sm !mt-0 text-theme truncate" />
                 {(event.event_date || event.expires_at) && (
-                  <div className="hidden sm:flex flex-wrap gap-x-3 gap-y-1 mt-1 text-xs sm:text-sm text-muted-theme">
+                  <div className="flex flex-wrap justify-center sm:justify-start gap-x-3 gap-y-0.5 mt-1 text-xs sm:text-sm text-muted-theme">
                     {event.event_date && (
                       <span className="flex items-center">
                         <Calendar className="w-3 h-3 sm:w-4 sm:h-4 mr-1 flex-shrink-0" />
@@ -447,7 +476,7 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
               </div>
               
               {/* Right side - Action buttons */}
-              <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 flex-shrink-0 ml-auto max-w-full">
                 {/* Extra header items (upload button, etc.) */}
                 {headerExtra}
                 
@@ -473,6 +502,7 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
                  * Markup lives in HeaderDownloadButton above; reused in the
                  * minimal and hero headers below.
                  */}
+                {resolvedShareUrl && <ShareButton url={resolvedShareUrl} title={event.event_name} />}
                 {showHeaderDownload && onHeaderDownload && (
                   <HeaderDownloadButton
                     onClick={onHeaderDownload}
@@ -497,31 +527,14 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
               </div>
             </div>
             
-            {/* Mobile dates row */}
-            {(event.event_date || event.expires_at) && (
-              <div className="flex sm:hidden justify-center gap-x-3 mt-2 text-xs text-muted-theme">
-                {event.event_date && (
-                  <span className="flex items-center">
-                    <Calendar className="w-3 h-3 mr-1 flex-shrink-0" />
-                    <span>{format(parseISO(event.event_date))}</span>
-                  </span>
-                )}
-                {event.expires_at && (
-                  <span className="flex items-center">
-                    <Clock className="w-3 h-3 mr-1 flex-shrink-0" />
-                    <span>{t('gallery.expires')} {formatExpiry(event.expires_at)}</span>
-                  </span>
-                )}
-              </div>
-            )}
           </div>
         )}
 
         {/* Minimal header - compact bar with event name (all layouts) */}
         {isMinimalHeader && (
           <div className="container py-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-1 items-center gap-2 min-w-[6rem]">
                 {menuButton}
                 {backToAccount}
                 <h1
@@ -532,7 +545,7 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
                   <GallerySecondaryText kind="title" inline />
                 </h1>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-2 flex-shrink-0 ml-auto max-w-full">
                 {headerExtra}
                 {showDownloadAll && onDownloadAll && (
                   <Button
@@ -550,6 +563,7 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
                 {/* Accent Download CTA — also rendered in the minimal header
                     so the action stays one click away regardless of header
                     style. */}
+                {resolvedShareUrl && <ShareButton url={resolvedShareUrl} title={event.event_name} />}
                 {showHeaderDownload && onHeaderDownload && (
                   <HeaderDownloadButton
                     onClick={onHeaderDownload}
@@ -577,13 +591,13 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
         {/* No-header style - just functional buttons, no event info (all layouts) */}
         {isNoHeader && (
           <div className="container py-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {menuButton}
                 {backToAccount}
                 {headerExtra}
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-2 flex-shrink-0 ml-auto max-w-full">
                 {showDownloadAll && onDownloadAll && (
                   <Button
                     variant="primary"
@@ -601,6 +615,7 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
                     not the download affordance: this bar still renders the
                     menu, headerExtra and logout, so leaving the CTA out just
                     stranded guests with per-tile downloads only (QA P4-B.05). */}
+                {resolvedShareUrl && <ShareButton url={resolvedShareUrl} title={event.event_name} />}
                 {showHeaderDownload && onHeaderDownload && (
                   <HeaderDownloadButton
                     onClick={onHeaderDownload}
@@ -628,16 +643,42 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
         {/* For hero header style - minimal header with just menu and logout */}
         {isHeroHeader && (
           <div className="container py-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               {/* Left side - Menu button */}
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 min-w-0">
                 {menuButton}
                 {backToAccount}
                 {headerExtra}
+                {/* The cover shows the studio logo; with a studio website this
+                    keeps a way back to it once the cover has scrolled away. */}
+                {websiteHref && (studioLogoUrl || brandingSettings?.company_name) && (
+                  <BrandLink
+                    href={websiteHref}
+                    className="flex items-center gap-2 min-w-0"
+                    // A logo without a studio name still needs a name to read out.
+                    label={brandingSettings?.company_name ? undefined : t('gallery.studioWebsite', 'Studio website')}
+                  >
+                    {studioLogoUrl && (
+                      <img
+                        src={buildResourceUrl(studioLogoUrl)}
+                        alt={brandingSettings?.company_name || ''}
+                        className="gallery-logo h-8 w-auto object-contain flex-shrink-0"
+                      />
+                    )}
+                    {brandingSettings?.company_name && (
+                      <span
+                        className="hidden sm:inline text-sm font-semibold uppercase tracking-wider text-theme truncate"
+                        aria-hidden={studioLogoUrl ? true : undefined}
+                      >
+                        {brandingSettings.company_name}
+                      </span>
+                    )}
+                  </BrandLink>
+                )}
               </div>
 
               {/* Right side - Action buttons */}
-              <div className="flex items-center gap-3 flex-shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-3 flex-shrink-0 ml-auto max-w-full">
                 {/* Download all button */}
                 {showDownloadAll && onDownloadAll && (
                   <Button
@@ -656,6 +697,7 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
 
                 {/* Accent Download CTA — also rendered above the hero so the
                     primary download action is reachable without scrolling. */}
+                {resolvedShareUrl && <ShareButton url={resolvedShareUrl} title={event.event_name} />}
                 {showHeaderDownload && onHeaderDownload && (
                   <HeaderDownloadButton
                     onClick={onHeaderDownload}
@@ -702,31 +744,35 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
               {/* Logo - Show custom logo or fallback to PicPeak logo */}
               {shouldShowLogo('hero') && (
                 <div className="mb-6">
-                  <img
-                    src={brandLogoUrl ?
-                      buildResourceUrl(brandLogoUrl) :
-                      '/picpeak-logo-transparent.png'
-                    }
-                    alt={brandingSettings?.company_name || 'Epix'}
-                    className={`${heroLogoDimensions.className} w-auto object-contain mx-auto`}
-                    style={{
-                      ...(heroLogoDimensions.style || {}),
-                      // Only apply brightness/invert filter to default logo; custom logos display as-is
-                      filter: brandLogoUrl
-                        ? 'drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3))'
-                        : 'brightness(0) invert(1) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3))'
-                    }}
-                  />
-                  {shouldShowCompanyName() && brandingSettings?.company_name && (
-                    <div className="mt-3 text-xl sm:text-2xl font-semibold opacity-90" style={{ textShadow: '0 2px 4px rgba(0, 0, 0, 0.3)' }}>
-                      {brandingSettings.company_name}
-                    </div>
-                  )}
+                  <BrandLink href={logoHref} className="inline-block">
+                    <img
+                      src={brandLogoUrl ?
+                        buildResourceUrl(brandLogoUrl) :
+                        '/picpeak-logo-transparent.png'
+                      }
+                      alt={brandingSettings?.company_name || 'PicPeak'}
+                      className={`${heroLogoDimensions.className} w-auto object-contain mx-auto`}
+                      style={{
+                        ...(heroLogoDimensions.style || {}),
+                        // Only apply brightness/invert filter to default logo; custom logos display as-is
+                        filter: brandLogoUrl
+                          ? 'drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3))'
+                          : 'brightness(0) invert(1) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3))'
+                      }}
+                    />
+                    {shouldShowCompanyName() && brandingSettings?.company_name && (
+                      <div className="mt-3 text-xl sm:text-2xl font-semibold opacity-90" style={{ textShadow: '0 2px 4px rgba(0, 0, 0, 0.3)' }}>
+                        <BrandLink href={logoHref ? undefined : websiteHref}>
+                          <span aria-hidden={logoHref ? true : undefined}>{brandingSettings.company_name}</span>
+                        </BrandLink>
+                      </div>
+                    )}
+                  </BrandLink>
                 </div>
               )}
               {!shouldShowLogo('hero') && shouldShowCompanyName() && brandingSettings?.company_name && (
                 <div className="mb-6 text-2xl sm:text-3xl font-bold" style={{ textShadow: '0 2px 4px rgba(0, 0, 0, 0.3)' }}>
-                  {brandingSettings.company_name || 'Epix'}
+                  <BrandLink href={websiteHref}>{brandingSettings.company_name || 'PicPeak'}</BrandLink>
                 </div>
               )}
               
@@ -797,7 +843,20 @@ export const GalleryLayout: React.FC<GalleryLayoutProps> = ({
             </p>
           )}
           <p className="text-xs sm:text-sm text-muted-theme">
-            {brandingSettings?.footer_text || `© ${new Date().getFullYear()}${brandingSettings?.company_name ? ` ${brandingSettings.company_name}` : ''}. All rights reserved.`}
+            {brandingSettings?.footer_text || (
+              <>
+                © {new Date().getFullYear()}
+                {brandingSettings?.company_name && (
+                  <>
+                    {' '}
+                    <BrandLink href={websiteHref} className="underline underline-offset-2 hover:text-accent transition-colors">
+                      {brandingSettings.company_name}
+                    </BrandLink>
+                  </>
+                )}
+                . All rights reserved.
+              </>
+            )}
             <PoweredBy inline />
           </p>
           {brandingSettings?.company_name && brandingSettings?.company_tagline && (

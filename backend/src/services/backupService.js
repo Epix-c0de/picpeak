@@ -13,7 +13,7 @@ const { queueEmail } = require('./emailProcessor');
 const logger = require('../utils/logger');
 const applicationWork = require('./activeApplicationWork');
 const { formatBytes } = require('../utils/formatBytes');
-const { formatBoolean } = require('../utils/dbCompat');
+const { formatBoolean, isPostgreSQL } = require('../utils/dbCompat');
 const backupManifest = require('./backupManifest');
 const { latestMigration } = require('../utils/schemaLevel');
 const { collectLegacyStoredFiles, storedPathMap, storedPathChecksums } = require('../utils/legacyStoredFiles');
@@ -201,7 +201,7 @@ async function ensureDatabaseDumpForBackup(config) {
     throw new Error(
       'No database backup available to include in this file backup. ' +
       'Either keep backup_database_inline_dump enabled (default) or configure ' +
-      'backup_database_schedule and let it run at least once first.'
+      'database_backup_schedule and let it run at least once first.'
     );
   }
 
@@ -212,7 +212,7 @@ async function ensureDatabaseDumpForBackup(config) {
     if (statErr.code === 'ENOENT') {
       throw new Error(
         `Database backup file at ${databaseInfo.backupFile} is missing from disk. ` +
-        'Refusing to proceed with file backup; configure backup_database_schedule or ' +
+        'Refusing to proceed with file backup; configure database_backup_schedule or ' +
         'keep backup_database_inline_dump enabled.'
       );
     }
@@ -288,7 +288,7 @@ async function getDatabaseBackupInfoInternal() {
     }
 
     return {
-      type: process.env.DB_TYPE === 'postgresql' ? 'postgresql' : 'sqlite',
+      type: isPostgreSQL() ? 'postgresql' : 'sqlite',
       backupFile: null,
       size: 0,
       checksum: null,
@@ -479,7 +479,7 @@ async function scanDirectory(dirPath, fileList, basePath, excludePatterns = [], 
  * Order matches the legacy behavior of the inlined sequence this
  * function used to contain.
  */
-const LEGACY_BACKUP_PATHS = [
+const LEGACY_BACKUP_PATHS = Object.freeze([
   { path: 'album-products', include_in_default: true, feature_flag: null },
   { path: '.print-sales', include_in_default: true, feature_flag: null },
   { path: 'website', include_in_default: true, feature_flag: null },
@@ -494,7 +494,7 @@ const LEGACY_BACKUP_PATHS = [
   { path: 'videos',           feature_flag: null },
   { path: 'transfers',        feature_flag: null },
   { path: 'watermarks',       feature_flag: null },
-];
+].map(Object.freeze));
 
 // "What to Backup" opt-OUT toggles written by BackupConfiguration.tsx.
 // Default-ON semantics: only an explicit false excludes the path, so
@@ -2171,6 +2171,7 @@ service.validateBackupManifest = validateBackupManifest;
 service.loadManifestFromS3Bounded = loadManifestFromS3Bounded;
 service.MAX_S3_MANIFEST_BYTES = MAX_S3_MANIFEST_BYTES;
 service.resolveBackupPaths = resolveBackupPaths;
+service.LEGACY_BACKUP_PATHS = LEGACY_BACKUP_PATHS;
 service.backedUpFolderAtDestination = backedUpFolderAtDestination;
 service.destinationIsBackedUpFolderMessage = destinationIsBackedUpFolderMessage;
 service.resolveExcludedBackupPaths = resolveExcludedBackupPaths;

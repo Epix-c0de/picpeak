@@ -1,6 +1,7 @@
 const { toIso } = require('../utils/dateNormalize');
 const { toDateOnly } = require('../utils/dateOnly');
 const { captureDateOrderSql, captureNameTieBreakSql } = require('../utils/captureDateSql');
+const { orderByPhotographer } = require('./photoOrderService');
 const { parseStoredExif } = require('./photoExif');
 const { publicThemeFields } = require('./galleryTheme');
 const { db } = require('../database/db');
@@ -11,6 +12,7 @@ const { SHARED_COLOR_LABEL_IDENTITY } = require('../constants/colorLabels');
 const watermarkService = require('./watermarkService');
 const logger = require('../utils/logger');
 const { getEventCategoriesOrdered } = require('../utils/categoryOrder');
+const extraCategories = require('./photoExtraCategories');
 const { chapterStyleOf, chapterRowsForEvent, publicChapterOf } = require('./categoryChapters');
 const { languageSettingsOf, publicTranslationsFor } = require('./contentTranslations');
 const folderTree = require('./folderTreeService');
@@ -55,6 +57,8 @@ const { slideshowPinScope, whereInSlideshowPin } = require('./slideshowPin');
 const {
   galleryFullResolutionDenial, isRemuxWebKey, MAXIMUM_PROTECTION_CAP, capsFullSizeView,
 } = require('./galleryAssetPolicy');
+const { buildShareLinkVariants, getEventShareToken } = require('./shareLinkService');
+const { isLoopbackBase } = require('../utils/frontendUrl');
 /**
  * The photos a viewer's list is made of, before sorting and paging: this
  * event's processed photos, the viewer's visibility rule, the slideshow pin
@@ -124,6 +128,24 @@ async function hasMediaProcessing({ event, accessLevel, hiddenForGuest, fullView
 }
 
 /**
+ * The link the gallery Share button hands out: the event's own share link,
+ * built the way the admin's copy is. null when the admin switched sharing
+ * off, and for a Live Slideshow token, which is display-only and must not
+ * turn into a gallery link. When the only base on hand is loopback (e.g. an
+ * explicit FRONTEND_URL=http://localhost:3000 with no public site URL set),
+ * the path alone, as the slideshow QR does: the gallery page resolves it
+ * against the address the visitor is actually on, instead of handing guests
+ * a link to their own localhost.
+ */
+async function galleryShareUrl(event, accessLevel) {
+  if (accessLevel === 'slideshow' || !parseBooleanInput(event.allow_sharing, false)) return null;
+  const shareToken = getEventShareToken(event);
+  if (!shareToken) return null;
+  const { shareUrl, sharePath } = await buildShareLinkVariants({ slug: event.slug, shareToken });
+  return isLoopbackBase(shareUrl) ? sharePath : shareUrl;
+}
+
+/**
  * Live refresh (issue 1733, C5): how many photos the viewer's list holds and
  * the highest id among them. One aggregate over galleryListQuery, no rows.
  * `processing` is hasMediaProcessing, when the caller has already read it.
@@ -134,6 +156,36 @@ async function getGalleryPhotoState({ event, query = {}, identity, accessLevel, 
   const row = await photosQuery.clearSelect().count('photos.id as count').max('photos.id as max_id').first();
   // PostgreSQL hands count back as a string.
   return { count: Number(row.count), max_id: row.max_id == null ? null : Number(row.max_id), processing };
+}
+
+const isVideoRow = (photo) => photo.media_type === 'video' || String(photo.mime_type || '').startsWith('video/');
+
+/**
+ * One page of a filename-sorted gallery. The filtered list's names are
+ * sorted in JS with the rule the browser uses (utils/filenameOrder), videos
+ * first when the gallery asks for it, the id breaking ties; then only that
+ * page's rows are loaded. Without a page size the whole list is loaded and
+ * sorted (a bounded IN list would not fit every gallery).
+ */
+async function pageByDisplayName(photosQuery, { limit, page, sortOrder, videosFirst }) {
+  const { compareFilenames } = require('../utils/filenameOrder');
+  const direction = sortOrder === 'asc' ? 1 : -1;
+  const rank = (photo) => (videosFirst && isVideoRow(photo) ? 0 : 1);
+  // Equal names keep the order the browser receives them in, in either
+  // direction: the rows come in the default list order (newest upload
+  // first, then the higher id, as the database orders them) and the sort is
+  // stable, as the browser's name sort leaves ties as they arrive.
+  const order = (a, b) => (rank(a) - rank(b))
+    || direction * compareFilenames(a.original_filename || a.filename, b.original_filename || b.filename);
+  const defaultOrder = (query) => query.clearOrder().orderBy('photos.uploaded_at', 'desc').orderBy('photos.id', 'desc');
+  if (!limit) return (await defaultOrder(photosQuery.clone())).sort(order);
+  const keys = await defaultOrder(photosQuery.clone().clearSelect())
+    .select('photos.id', 'photos.filename', 'photos.original_filename', 'photos.media_type', 'photos.mime_type');
+  const ids = keys.sort(order).slice((page - 1) * limit, page * limit).map((row) => row.id);
+  if (!ids.length) return [];
+  const rows = await photosQuery.clone().clearOrder().whereIn('photos.id', ids);
+  const byId = new Map(rows.map((row) => [Number(row.id), row]));
+  return ids.map((id) => byId.get(Number(id))).filter(Boolean);
 }
 
 async function getGalleryPhotos({ event, query = {}, identity, accessLevel, viaCustomer = false, adminPreview, hiddenForGuest, slug, fullView = false, stillsOnly = false }) {
@@ -186,7 +238,10 @@ async function getGalleryPhotos({ event, query = {}, identity, accessLevel, viaC
   // of every photo, the chosen sort inside each group, so the pages arrive
   // in the order the gallery shows them. Same test as the frontend's
   // resolveMediaType. Not for the slideshow, which has its own play order.
-  if (parseBooleanInput(event.videos_first, false) && accessLevel !== 'slideshow') {
+  const videosFirst = parseBooleanInput(event.videos_first, false) && accessLevel !== 'slideshow';
+  // Filename order is applied in JS below, not in SQL (see byDisplayName).
+  let byDisplayName = false;
+  if (videosFirst) {
     photosQuery = photosQuery
       .orderByRaw('CASE WHEN photos.media_type = \'video\' OR photos.mime_type LIKE \'video/%\' THEN 0 ELSE 1 END');
   }
@@ -199,7 +254,18 @@ async function getGalleryPhotos({ event, query = {}, identity, accessLevel, viaC
       .orderByRaw(`${captureNameTieBreakSql(db.client.config.client)} ${sortOrder}`);
     photosQuery = photosQuery.orderBy('photos.id', sortOrder);
   } else if (sort === 'filename') {
-    photosQuery = photosQuery.orderBy('photos.filename', sortOrder).orderBy('photos.id', sortOrder);
+    // By the name the gallery shows (the camera original, else the stored
+    // name), name before extension, digit runs as numbers: the order the
+    // browser sorts the loaded photos in (compareFilenames in
+    // utils/photoFilename.ts). SQL could only order the stored name, with
+    // the database's collation, so a paged gallery would page in another
+    // order than it shows. Ordered below, once the filters are applied.
+    byDisplayName = true;
+  } else if (sort === 'custom') {
+    // The photographer's order (migration 406): arranged photos first, then
+    // the rest oldest upload first. `order` is ignored on purpose, a
+    // hand-made order has one direction.
+    photosQuery = orderByPhotographer(photosQuery);
   } else {
     // Default: sort by upload date
     photosQuery = photosQuery.orderBy('photos.uploaded_at', sortOrder).orderBy('photos.id', sortOrder);
@@ -213,8 +279,15 @@ async function getGalleryPhotos({ event, query = {}, identity, accessLevel, viaC
   const mediaProcessing = await hasMediaProcessing({ event, accessLevel, hiddenForGuest, fullView });
   const countRow = hiddenForGuest ? { total: 0 } : await photosQuery.clone().clearSelect().clearOrder().count('photos.id as total').first();
   const total = Number(countRow.total);
-  if (limit) photosQuery.limit(limit).offset((page - 1) * limit);
-  const photos = hiddenForGuest ? [] : await photosQuery;
+  let photos;
+  if (hiddenForGuest) {
+    photos = [];
+  } else if (byDisplayName) {
+    photos = await pageByDisplayName(photosQuery, { limit, page, sortOrder, videosFirst });
+  } else {
+    if (limit) photosQuery.limit(limit).offset((page - 1) * limit);
+    photos = await photosQuery;
+  }
   // Photos withheld while a crop or turn fails to render: their
   // blurred placeholder is of the picture the crop was meant to change.
   const withheldIds = new Set();
@@ -502,7 +575,20 @@ async function getGalleryPhotos({ event, query = {}, identity, accessLevel, viaC
       if (!folderById.has(Number(id))) usedFolderIds.add(Number(id));
     }
   }
-  const usedCategoryIds = [...new Set([...usedFilterIds.map(Number), ...usedFolderIds])];
+  // Several categories per photo (issue 2742): the extra ones of the photos
+  // this viewer may see count as used too.
+  const multiCategory = await extraCategories.isMultiCategoryEnabled();
+  // Not for a slideshow (codex review): it has no category filter, and a
+  // pinned one shows a selection whose extras this lookup would not respect.
+  const usedExtraIds = multiCategory && !hiddenForGuest && accessLevel !== 'slideshow'
+    ? await db(extraCategories.TABLE)
+      // Processed photos only, as for the folders: a category held only by
+      // a photo that is still processing or failed must not ship its name.
+      .whereIn('photo_id', applyPhotoVisibilityFilter(wherePhotoProcessed(livePhotos(db).where('event_id', event.id)), { accessLevel, fullView }).select('id'))
+      .distinct('category_id')
+      .pluck('category_id')
+    : [];
+  const usedCategoryIds = [...new Set([...usedFilterIds.map(Number), ...usedExtraIds.map(Number), ...usedFolderIds])];
   const blockedFolderIds = folderTree.blockedFolderIdsFrom(allFolders);
 
   // Fetch category details from photo_categories table
@@ -579,7 +665,19 @@ async function getGalleryPhotos({ event, query = {}, identity, accessLevel, viaC
     return categoryMap[id] ? id : null;
   };
   const filterCategoryIdOf = (photo) => (legacyFolderId(photo) ? null : (photo.category_id || null));
-    
+  // Every filter category of a photo, primary first (issue 2742); only ones
+  // this payload lists, never a folder.
+  const extrasOf = multiCategory && accessLevel !== 'slideshow' ? await extraCategories.extrasByPhoto(photos.map((p) => p.id)) : new Map();
+  const filterCategoryIdsOf = (photo) => extraCategories
+    .effectiveIds(filterCategoryIdOf(photo), extrasOf.get(Number(photo.id)))
+    .filter((id) => categoryMap[id] && !categoryMap[id].is_folder);
+  // Per-category download permission (#640) over every category of the
+  // photo: the primary (as stored) and, while several are on, its extras.
+  // One with downloads off is enough, the most restrictive wins.
+  const categoryBlocksDownloads = (photo) => extraCategories
+    .effectiveIds(photo.category_id, extrasOf.get(Number(photo.id)))
+    .some((id) => categoryMap[id] && !parseBooleanInput(categoryMap[id].allow_downloads, true));
+
   // Include protection settings in response
   const protectionSettings = {
     protection_level: event.protection_level || 'standard',
@@ -784,6 +882,18 @@ async function getGalleryPhotos({ event, query = {}, identity, accessLevel, viaC
       // First-visit walkthrough (issue 2551). The client never shows it in
       // an admin preview.
       walkthrough_enabled: parseBooleanInput(event.walkthrough_enabled, false),
+      // Optional timestamp-first album drafts (#2251): lets the gallery view
+      // skip fetching /album-drafts (and avoid a 403) when the flag is off.
+      album_drafts_enabled: Boolean(await require('../middleware/requireFeatureFlag').isFeatureEnabled('albumDrafts')),
+      // Share button: the gallery's own share link, as the admin hands it out
+      // (public site URL, short form when that setting is on). It opens the
+      // gallery no further than it already is: a password gallery still asks.
+      // Only page 1 carries it (the client reads the event from page 1), the
+      // embed (stillsOnly) drops it, and a gallery hidden until its reveal
+      // gets none, so nobody shares a link to the "not yet" screen.
+      share_url: (page === 1 && !stillsOnly && !hiddenForGuest)
+        ? await galleryShareUrl(event, accessLevel)
+        : null,
       // "People in this gallery" (#1074). False whenever the global flag
       // is off, detection is off for this event, or the photographer chose
       // to keep the strip to themselves — the frontend renders no face UI
@@ -793,6 +903,9 @@ async function getGalleryPhotos({ event, query = {}, identity, accessLevel, viaC
       selfie_search_enabled: selfieSearchEnabled,
       // Scene tags (issue 1733): the filter chips hang off this flag.
       tags_enabled: tagsEnabled,
+      // Several categories per photo (issue 2742): the category filter then
+      // takes more than one, and a photo must be in all of them.
+      multi_category: multiCategory,
       ...protectionSettings
     },
     // Reveal mode (#838): the guest UI switches to the upload-only view
@@ -857,8 +970,7 @@ async function getGalleryPhotos({ event, query = {}, identity, accessLevel, viaC
       // granted yet (routes/gallery/media.js), so point straight at the
       // preview instead of at a redirect.
       const downloadDisabled = !parseBooleanInput(event.allow_downloads, true)
-        || (photo.category_id && categoryMap[photo.category_id]
-          && !parseBooleanInput(categoryMap[photo.category_id].allow_downloads, true))
+        || categoryBlocksDownloads(photo)
         || (photo.folder_id && blockedFolderIds.has(Number(photo.folder_id)));
       const originalWithheld = !isVideo && !adminPreview && (accessLevel === 'slideshow'
         || downloadDisabled || (withholdOriginals && !deliveredIds.has(Number(photo.id))));
@@ -922,14 +1034,15 @@ async function getGalleryPhotos({ event, query = {}, identity, accessLevel, viaC
           : null,
         type: photo.type,
         category_id: filterCategoryIdOf(photo),
+        category_ids: filterCategoryIdsOf(photo),
         category_name: filterCategoryIdOf(photo) && categoryMap[photo.category_id] ? categoryMap[photo.category_id].name : null,
         // Per-category download permission (#640). Defaults true for photos
         // without a category or for categories that pre-date migration 135.
         // Since issue 1786 the folder chain counts too (inherited, the most
         // restrictive wins) — the download routes apply the same rule.
-        category_allow_downloads: (photo.category_id && categoryMap[photo.category_id]
-          ? parseBooleanInput(categoryMap[photo.category_id].allow_downloads, true)
-          : true) && !(photo.folder_id && blockedFolderIds.has(Number(photo.folder_id))),
+        // Several categories (issue 2742): any of them with downloads off.
+        category_allow_downloads: !categoryBlocksDownloads(photo)
+          && !(photo.folder_id && blockedFolderIds.has(Number(photo.folder_id))),
         // Folder (issue 1786); null = gallery root.
         folder_id: folderIdOf(photo),
         // Delivered as part of a first look (issue 1562); the badge stays.
@@ -952,6 +1065,8 @@ async function getGalleryPhotos({ event, query = {}, identity, accessLevel, viaC
         // the pre-fix archive-restore path) hold epoch numbers — the
         // Timeline layout's parseISO() crashes on those (#485 class).
         uploaded_at: toIso(photo.uploaded_at),
+        // The photographer's order (migration 406); null: not arranged.
+        sort_order: photo.sort_order ?? null,
         // Image dimensions for layout calculations
         // The edited size for an edited photo.
         ...photoEdits.deliveredDimensions(photo),

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { X, Download, Filter, FolderTree, SortAsc, SortDesc, Search, Calendar, Type, HardDrive, Check, Star, Upload, Camera, ClipboardList, Grid2x2, HeartOff } from 'lucide-react';
+import { X, Download, Filter, FolderTree, SortAsc, SortDesc, Search, Calendar, Type, HardDrive, Check, Star, Upload, Camera, ClipboardList, Grid2x2, HeartOff, ListOrdered } from 'lucide-react';
+import type { GallerySortBy } from './GallerySortMenu';
 import { Button } from '../common';
 import { useEscapeClose } from '../common/useEscapeClose';
 import { PhotoCategory, type Photo } from '../../types';
@@ -27,14 +28,18 @@ interface GallerySidebarProps {
   onClose: () => void;
   categories: PhotoCategory[];
   selectedCategoryId: number | string | null;
+  /** Several picked categories (issue 2742); the caller toggles. */
+  selectedCategoryIds?: Array<number | string>;
   onCategoryChange: (categoryId: number | string | null) => void;
   searchTerm: string;
   onSearchChange: (term: string) => void;
-  sortBy: 'date' | 'name' | 'size' | 'rating' | 'capture_date';
-  onSortChange: (sort: 'date' | 'name' | 'size' | 'rating' | 'capture_date') => void;
+  sortBy: GallerySortBy;
+  onSortChange: (sort: GallerySortBy) => void;
   // Sort direction (#889)
   sortDesc?: boolean;
   onSortDescChange?: (desc: boolean) => void;
+  // "Photographer's order" is offered only where the gallery has one.
+  showCustomOrder?: boolean;
   isSelectionMode: boolean;
   onToggleSelectionMode: () => void;
   // Whether a video is among the photos on screen: the Select control is
@@ -75,11 +80,8 @@ interface GallerySidebarProps {
   /** The feedback filters the gallery's settings allow (issue 2505). */
   feedbackFilters?: FeedbackFilterType[];
   onFilterChange?: (filter: FilterType) => void;
-  likeCount?: number;
   /** The viewer's own likes and the step that takes them all back (issue 2561). */
   clearOwnLikes?: { count: number; onClick: () => void };
-  favoriteCount?: number;
-  ratedCount?: number;
   // Colour-label filters (#1044).
   colorLabelsEnabled?: boolean;
   activeColorFilters?: ColorLabel[];
@@ -132,6 +134,7 @@ export const GallerySidebar: React.FC<GallerySidebarProps> = ({
   onClose,
   categories,
   selectedCategoryId,
+  selectedCategoryIds,
   onCategoryChange,
   searchTerm,
   onSearchChange,
@@ -139,6 +142,7 @@ export const GallerySidebar: React.FC<GallerySidebarProps> = ({
   onSortChange,
   sortDesc = true,
   onSortDescChange,
+  showCustomOrder = false,
   isSelectionMode,
   onToggleSelectionMode,
   hasVideos = false,
@@ -164,10 +168,7 @@ export const GallerySidebar: React.FC<GallerySidebarProps> = ({
   activeFilters = [],
   feedbackFilters,
   onFilterChange,
-  likeCount = 0,
   clearOwnLikes,
-  favoriteCount = 0,
-  ratedCount = 0,
   colorLabelsEnabled = false,
   activeColorFilters = [],
   onColorFilterChange,
@@ -250,6 +251,7 @@ export const GallerySidebar: React.FC<GallerySidebarProps> = ({
   }, [isMobile, isOpen]);
 
   const sortOptions = [
+    ...(showCustomOrder ? [{ value: 'custom', label: t('photoSort.photographersOrder', "Photographer's order"), icon: ListOrdered }] : []),
     { value: 'date', label: t('gallery.sortByDate'), icon: Calendar },
     { value: 'capture_date', label: t('gallery.sortByCaptureDate', 'Capture Date'), icon: Camera },
     { value: 'name', label: t('gallery.sortByName'), icon: Type },
@@ -457,9 +459,6 @@ export const GallerySidebar: React.FC<GallerySidebarProps> = ({
                 // sidebar open so several can be combined in one visit.
                 onFilterChange={onFilterChange}
                 feedbackEnabled={feedbackEnabled}
-                likeCount={likeCount}
-                favoriteCount={favoriteCount}
-                ratedCount={ratedCount}
                 className="w-full"
               />
               {/* Undo many likes at once (issue 2561); the container confirms. */}
@@ -560,7 +559,7 @@ export const GallerySidebar: React.FC<GallerySidebarProps> = ({
                   }}
                   className={`
                     gallery-btn w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between
-                    ${selectedCategoryId === null
+                    ${(selectedCategoryIds ? selectedCategoryIds.length === 0 : selectedCategoryId === null)
                       ? 'bg-accent-dark text-accent-fg'
                       : 'hover-surface text-muted-theme'
                     }
@@ -572,15 +571,19 @@ export const GallerySidebar: React.FC<GallerySidebarProps> = ({
 
                 {categories.map((category) => {
                   const count = photoCounts[category.id] || 0;
-                  const isSelected = selectedCategoryId === category.id;
+                  const isSelected = selectedCategoryIds
+                    ? selectedCategoryIds.some((picked) => String(picked) === String(category.id))
+                    : selectedCategoryId === category.id;
 
                   return (
                     <button
                       key={category.id}
                       onClick={() => {
                         onCategoryChange(category.id);
-                        if (isMobile) onClose();
+                        // Picking several (issue 2742) keeps the panel open.
+                        if (isMobile && !selectedCategoryIds) onClose();
                       }}
+                      aria-pressed={selectedCategoryIds ? isSelected : undefined}
                       className={`
                         gallery-btn w-full text-left px-3 py-2 rounded-lg transition-colors flex items-center justify-between
                         ${isSelected
@@ -662,7 +665,7 @@ export const GallerySidebar: React.FC<GallerySidebarProps> = ({
                     <button
                       key={option.value}
                       onClick={() => {
-                        onSortChange(option.value as 'date' | 'name' | 'size' | 'rating' | 'capture_date');
+                        onSortChange(option.value as GallerySortBy);
                         if (isMobile) onClose();
                       }}
                       className={`
@@ -681,11 +684,11 @@ export const GallerySidebar: React.FC<GallerySidebarProps> = ({
                 })}
               </div>
 
-              {/* Sort direction (#889) */}
+              {/* Sort direction (#889); a hand-made order has one. */}
               {/* Wraps onto two rows when the labels do not fit side by
                   side (German, French; English on the 320px panel), rather
                   than pushing "Sort descending" past the panel edge. */}
-              {onSortDescChange && (
+              {onSortDescChange && sortBy !== 'custom' && (
                 <div className="flex flex-wrap items-center gap-2 mt-3">
                   <Button
                     variant={!sortDesc ? 'primary' : 'outline'}

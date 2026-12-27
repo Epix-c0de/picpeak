@@ -127,6 +127,15 @@ const COPY = {
     ignore: 'Se você não o solicitou, pode ignorar este e-mail. Ninguém consegue abrir o documento sem o código.',
     text: VERIFICATION_CODE_TEXT.pt,
   },
+  pl: {
+    documentLabel: { contract: 'umowy', quote: 'oferty' },
+    subject: (label, number) => `Kod weryfikacyjny do Twojej ${label} ${number}`.trim(),
+    // label is genitive (umowy / oferty), so the sentence is built around it.
+    intro: (label, number, issuer) => `Oto kod do Twojej ${label} ${number}${issuer ? ` od ${issuer}` : ''}. Wpisz go, aby otworzyć dokument:`,
+    expiry: 'Kod wygasa za 15 minut.',
+    ignore: 'Jeśli o niego nie prosiłeś(-aś), możesz zignorować tę wiadomość. Bez kodu nikt nie otworzy dokumentu.',
+    text: VERIFICATION_CODE_TEXT.pl,
+  },
 };
 
 /**
@@ -135,20 +144,10 @@ const COPY = {
  */
 async function sendCodeEmail({ to, code, kind, documentNumber, issuerName, language }) {
   const emailProcessor = require('./emailProcessor');
-  const emailWebhookTransport = require('./emailWebhookTransport');
   const locale = COPY[language] ? language : 'en';
   const copy = COPY[locale];
   const label = copy.documentLabel[kind];
   const number = documentNumber || '';
-
-  const viaWebhook = emailWebhookTransport.isEnabled();
-  let transporter = null;
-  if (!viaWebhook) {
-    transporter = await emailProcessor.initializeTransporter();
-    if (!transporter) throw new Error('Email service not configured');
-  }
-  const identity = await emailProcessor.resolveFromIdentity();
-  if (!identity) throw new Error('Email configuration not found');
 
   // The subject never carries the code: subjects show up in notification
   // previews and mailbox listings that the body does not.
@@ -162,19 +161,13 @@ async function sendCodeEmail({ to, code, kind, documentNumber, issuerName, langu
       <p style="color: #666; font-size: 14px;">${escapeHtml(copy.expiry)} ${escapeHtml(copy.ignore)}</p>
     </div>
   `;
-  const mail = {
-    from: `${identity.fromName} <${identity.fromEmail}>`,
+  await emailProcessor.sendRawEmail({
     to,
     subject,
     html: await emailProcessor.wrapEmailHtml(htmlBody, subject, locale),
     text: `${copy.intro(label, number, issuerName)}\n\n${copy.text(code)}\n${copy.ignore}`
       + await emailProcessor.buildSignatureTextFor(locale),
-  };
-  if (viaWebhook) {
-    await emailWebhookTransport.send(mail);
-  } else {
-    await transporter.sendMail(mail);
-  }
+  });
 }
 
 /**

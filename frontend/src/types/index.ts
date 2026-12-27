@@ -62,6 +62,8 @@ export interface Event {
   neutral_photo_labels?: boolean | number;
   // First-visit walkthrough for clients and guests (issue 2551).
   walkthrough_enabled?: boolean | number;
+  // Share button in the gallery header (default off).
+  allow_sharing?: boolean | number;
   // Reveal mode (#838)
   reveal_mode?: boolean;
   reveal_at?: string | null;
@@ -330,6 +332,9 @@ export interface Photo {
   // Filter category (Portraits, Ceremony …). Since migration 265 never a
   // folder: folders live in folder_id.
   category_id?: number | string | null;
+  // Every filter category the photo is in, primary first (issue 2742). Only
+  // the primary while several categories per photo are off.
+  category_ids?: number[];
   category_name?: string;
   category_slug?: string;
   // The folder the photo lives in (issue 1786); null/absent = gallery root.
@@ -374,6 +379,7 @@ export interface Photo {
   size: number;
   uploaded_at: string;
   captured_at?: string; // EXIF capture date (if available)
+  sort_order?: number | null; // the photographer's order (null = not arranged)
   // Media type fields
   media_type?: 'photo' | 'video' | 'image';
   mime_type?: string;
@@ -595,6 +601,10 @@ export interface GalleryData {
     neutral_photo_labels?: boolean;
     // First-visit walkthrough (issue 2551): shown once, reopenable.
     walkthrough_enabled?: boolean;
+    album_drafts_enabled?: boolean;
+    // The gallery's share link for the header Share button; null when the
+    // photographer switched sharing off.
+    share_url?: string | null;
     // "People in this gallery" (#1074). False whenever the global `faces`
     // flag is off, detection is off for this event, or the photographer
     // chose to keep the people strip to themselves. The whole face UI hangs
@@ -605,6 +615,9 @@ export interface GalleryData {
     // Automatic scene tags (issue 1733): the feature flag and the gallery's
     // own switch are both on.
     tags_enabled?: boolean;
+    // Several categories per photo (issue 2742): the category filter takes
+    // more than one, and a photo has to be in all of them.
+    multi_category?: boolean;
     // Uploader names (#1561). guest_name_mode drives the upload dialog's name
     // step; credits_visible says whether photos carry credit_name at all.
     guest_name_mode?: GuestNameMode;

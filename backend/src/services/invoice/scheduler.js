@@ -1,5 +1,6 @@
 const { db, logActivity } = require('../../database/db');
 const logger = require('../../utils/logger');
+const { AppError } = require('../../utils/errors');
 const { getAppSetting } = require('../../utils/appSettings');
 const { ensureInt } = require('../../utils/numericHelpers');
 const { toStoredTimestamp } = require('../../utils/dateNormalize');
@@ -8,7 +9,23 @@ const { sendInvoice, releaseHoursForCancelledDraft } = require('./sending');
 const { auditedUpdate } = require('../accountingHistory');
 const { isUkBusiness } = require('../../utils/vatAmount');
 const { hasColumnCached } = require('../../utils/schemaCache');
+const { issuedDraftDates } = require('./helpers');
 
+const GENERIC_SEND_ERROR = 'Scheduled send failed due to a server error. Check server logs for details.';
+
+/**
+ * Turn a thrown send error into an admin-safe string for `invoices.last_send_error`.
+ * Operational `AppError` messages (deactivated customer, disabled bills, etc.)
+ * are kept verbatim (capped at 500 chars); unexpected runtime/SMTP/IO errors
+ * fall back to a generic message so internal hostnames or paths stay in logs.
+ */
+function formatScheduledSendError(err) {
+  if (err && (err instanceof AppError || err.isOperational === true)) {
+    const msg = String(err.message || '').trim();
+    if (msg) return msg.slice(0, 500);
+  }
+  return GENERIC_SEND_ERROR;
+}
 
 /**
  * Cron tick — find scheduled invoices ready to send + invoices past
@@ -41,6 +58,11 @@ async function runScheduledTasks() {
           .andWhere(function() { this.whereNull('vat_gbp_rate').orWhere('vat_gbp_rate', '<=', 0); });
       });
     })
+    // Never-failed due invoices go first so persistently failing rows can
+    // never fill the 20-row batch and starve newly due invoices; among
+    // previously failed rows, retry the least-recently-failed first.
+    .orderByRaw('CASE WHEN last_send_failed_at IS NULL THEN 0 ELSE 1 END ASC')
+    .orderBy('last_send_failed_at', 'asc')
     .orderBy('scheduled_send_at', 'asc')
     .orderBy('id', 'asc')
     .limit(20);
@@ -49,6 +71,18 @@ async function runScheduledTasks() {
       await sendInvoice(inv.id, null);
     } catch (err) {
       logger.error('Scheduled invoice send failed', { invoiceId: inv.id, err: err.message });
+      try {
+        const message = formatScheduledSendError(err);
+        await auditedUpdate(db, 'invoices', { id: inv.id, status: 'scheduled' }, {
+          last_send_error: message,
+          last_send_failed_at: toStoredTimestamp(new Date()),
+          updated_at: new Date(),
+        }, { actor: 'scheduler', source: 'invoice.scheduledSendFailed' });
+      } catch (markErr) {
+        logger.error('Failed to persist scheduled send error on invoice', {
+          invoiceId: inv.id, err: markErr.message,
+        });
+      }
     }
   }
 
@@ -121,13 +155,14 @@ async function runScheduledTasks() {
         continue;
       }
       // Arm for the flush pass: clear the draft flag, set the send
-      // time to now, recompute due_date from issue_date + the global
-      // crm_invoices_net_days_default (best-effort; admin can override
-      // by editing the draft before the cadence day).
-      const issueDate = monthlyToday.toISOString().slice(0, 10);
+      // time to now, and run the due date from the issue date by the
+      // bill's net days (a due date the admin set in the editor stays).
+      // The UTC day of now, as sendInvoice stamps it from scheduled_send_at:
+      // local midnight would read as yesterday on a server east of UTC.
+      const issueDate = new Date().toISOString().slice(0, 10);
       await auditedUpdate(db, 'invoices', { id: draft.id }, {
         is_monthly_draft: false,
-        issue_date: issueDate,
+        ...(await issuedDraftDates(draft, issueDate)),
         scheduled_send_at: toStoredTimestamp(new Date()),
         updated_at: new Date(),
       }, { actor: 'scheduler', source: 'invoice.monthly.issue' });
@@ -211,4 +246,5 @@ async function runScheduledTasks() {
 }
 module.exports = {
   runScheduledTasks,
+  _internal: { formatScheduledSendError },
 };

@@ -15,6 +15,7 @@ import { TileRating } from './TileRating';
 import { FirstLookBadge, FolderHintPill } from './GalleryTileBadges';
 import { usePhotoLabels } from './PhotoLabels';
 import { useGuestIdentityOptional } from '../../contexts/GuestIdentityContext';
+import { runWithFeedbackIdentity } from './hooks/ensureFeedbackIdentity';
 import { useDownloadQuota } from '../../contexts/DownloadQuotaContext';
 import { downloadLimitReachedMessage } from '../../utils/downloadLimit';
 import { useInputMode } from '../../hooks/useInputMode';
@@ -24,9 +25,17 @@ import { PhotoPurchaseBadge } from '../../features/photo-sales/PhotoPurchaseBadg
 import { usePhotoSales } from '../../features/photo-sales/PhotoSalesContext';
 import type { Photo } from '../../types';
 import { withFocalPosition } from '../../utils/focalPoint';
+import { useRootFontScale } from './useRootFontScale';
 
 export /** Action buttons (36px) + gap + rating pill (28px); below this the row would overlap the buttons. */
 const MIN_TILE_HEIGHT_FOR_RATING_ROW = 104;
+/**
+ * With the photo-sales price chip in the bottom-left corner (32 px, 8 px in):
+ * the rating row sits at min(50% + 24px, 100% - 28px), and only from this
+ * height does its 28 px pill end above the chip (50% + 52px <= 100% - 40px).
+ * Below it the chip would take clicks meant for the stars (codex review).
+ */
+const MIN_TILE_HEIGHT_FOR_RATING_ROW_WITH_PRICE = 184;
 
 /**
  * The lane's controls: one 32 px box and one skin, a white chip on the photo,
@@ -38,6 +47,24 @@ const MIN_TILE_HEIGHT_FOR_RATING_ROW = 104;
 export const LANE_CONTROL_BOX = 'w-8 h-8 shrink-0 items-center justify-center rounded-full [@container_(max-width:8rem)]:w-7 [@container_(max-width:8rem)]:h-7';
 const LANE_CONTROL_SKIN = 'shadow-md transition-colors';
 const LANE_CONTROL_REST = 'bg-white/90 text-neutral-800 hover:bg-white';
+
+/**
+ * Compact tile actions (issue 2776). The tile is a named size container
+ * (`photo-tile`), and the overlay's buttons, their gaps and the rating stars
+ * shrink with its width instead of wrapping onto a second line or dropping
+ * the stars: 36 px buttons with 8 px gaps from 200 px up, 28 px with 6 px
+ * gaps down to 150 px, 24 px with 4 px gaps below. Four buttons then fit on
+ * one line down to a 110 px tile, which is where Masonry still hands the
+ * rating to the lightbox. The two ranges are disjoint so the result does not
+ * depend on the order Tailwind emits the variants in.
+ */
+// In px, like the container widths and Masonry's 110 px threshold: in rem
+// they would grow with a larger browser font size and no longer fit the
+// tile widths they are chosen for (codex review).
+const COMPACT_ACTION_BUTTON = '[@container_photo-tile_(min-width:150.01px)_and_(max-width:200px)]:p-[6px] [@container_photo-tile_(max-width:150px)]:p-[4px]';
+const COMPACT_ACTION_ICON = '[@container_photo-tile_(max-width:200px)]:w-[16px] [@container_photo-tile_(max-width:200px)]:h-[16px]';
+const COMPACT_ACTION_GAP = '[@container_photo-tile_(min-width:150.01px)_and_(max-width:200px)]:gap-[6px] [@container_photo-tile_(max-width:150px)]:gap-[4px]';
+const TILE_CONTAINER_STYLE: React.CSSProperties = { containerType: 'inline-size', containerName: 'photo-tile' };
 
 interface PhotoCardFeedbackOptions {
   allowLikes?: boolean;
@@ -394,10 +421,23 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
   // stays, as it did before the measurement existed.
   const wantsRatingRow = showFeedbackActions && Boolean(feedbackOptions?.allowRatings) && Boolean(slug);
   const [tooShortForRating, setTooShortForRating] = useState(false);
+  // Kept current while the gallery is open (codex review): a change of the
+  // browser's font size resizes no tile.
+  const remScale = useRootFontScale();
+  // The price chip PhotoPurchaseBadge draws in the bottom-left corner: same
+  // conditions as the badge itself.
+  const priceChipShown = !lane && hideDownloadBySales && Boolean(photo.sale_token)
+    && photo.type !== 'video' && photo.media_type !== 'video';
+  // A collage's chip sits in the same corner (Masonry's CollageChip, codex
+  // review), so it needs the same clearance.
+  const cornerChipShown = priceChipShown || (!lane && photo.type === 'collage');
+  const minRatingHeight = cornerChipShown ? MIN_TILE_HEIGHT_FOR_RATING_ROW_WITH_PRICE : MIN_TILE_HEIGHT_FOR_RATING_ROW;
   useEffect(() => {
     const node = containerRef.current;
     if (!wantsRatingRow || !node || typeof ResizeObserver === 'undefined') return undefined;
-    const check = (height: number) => setTooShortForRating(height > 0 && height < MIN_TILE_HEIGHT_FOR_RATING_ROW);
+    // Both heights are rem at heart: the rating row's place, its pill and the
+    // price chip all grow with the browser's font size (codex review).
+    const check = (height: number) => setTooShortForRating(height > 0 && height < minRatingHeight * remScale);
     check(node.offsetHeight);
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
@@ -405,7 +445,7 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [wantsRatingRow, inView]);
+  }, [wantsRatingRow, inView, minRatingHeight, remScale]);
 
   // #1263 - opacity hides pixels, not hit-testing. An `opacity-0` control is
   // still tappable, and on a touchscreen (no hover) it is invisible for good,
@@ -440,7 +480,7 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
     ? `${overlayBaseClassName} pointer-events-none ${overlayShown || keyboardInside
       ? 'opacity-100'
       : isTouchDevice ? 'opacity-0' : 'opacity-0 group-hover:opacity-100'}`
-    : `${overlayBaseClassName} ${revealed(overlayShown)}`;
+    : `${overlayBaseClassName} ${COMPACT_ACTION_GAP} ${revealed(overlayShown)}`;
 
   const checkboxVisibilityClass = revealed(
     isSelected || isSelectionMode || overlayVisible,
@@ -466,10 +506,10 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
   const actionButtonClass = lane
     ? `${laneActionShown} ${LANE_CONTROL_BOX} ${LANE_CONTROL_SKIN} ${LANE_CONTROL_REST}`
     : actionVariant === 'dark'
-      ? 'p-2 bg-white/20 hover:bg-white/40 rounded-full transition-colors'
-      : 'p-2 bg-white/90 rounded-full hover:bg-white transition-colors';
+      ? `p-2 bg-white/20 hover:bg-white/40 rounded-full transition-colors ${COMPACT_ACTION_BUTTON}`
+      : `p-2 bg-white/90 rounded-full hover:bg-white transition-colors ${COMPACT_ACTION_BUTTON}`;
   // 16 px glyphs in the lane's 32 px controls, in the control's own colour.
-  const actionIconClass = lane ? 'w-4 h-4' : actionVariant === 'dark' ? 'w-5 h-5 text-white' : 'w-5 h-5 text-neutral-800';
+  const actionIconClass = lane ? 'w-4 h-4' : actionVariant === 'dark' ? `w-5 h-5 text-white ${COMPACT_ACTION_ICON}` : `w-5 h-5 text-neutral-800 ${COMPACT_ACTION_ICON}`;
 
   const handlePhotoClick = (e: React.MouseEvent<HTMLDivElement>) => {
     // Purchase controls own their click instead of opening the lightbox.
@@ -489,20 +529,29 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
     }
   };
 
-  const handleLike = async (e: React.MouseEvent) => {
+  const handleLike = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (guestIdentity?.identityMode === 'guest') {
-      try {
-        await guestIdentity.ensureIdentity();
-      } catch {
-        hideOverlay();
-        return;
-      }
+    const canPrompt = identityMode === 'self' || !!onRequireIdentity;
+    void runWithFeedbackIdentity({
+      guestIdentity,
+      requireNameEmail: !!feedbackOptions?.requireNameEmail,
+      savedIdentity: savedIdentityValue,
+      onPrompt: canPrompt ? () => {
+        if (identityMode === 'self') {
+          setPendingAction({ type: 'like', photoId: photo.id });
+          setShowIdentityModal(true);
+        } else if (onRequireIdentity) {
+          onRequireIdentity('like', photo.id);
+        }
+      } : undefined,
+      onBlocked: () => hideOverlay(),
+    }, async (gate) => {
       // Optimistic UI: mark as liked immediately
       if (onLikeSuccess) onLikeSuccess();
       try {
         await feedbackService.submitFeedback(slug!, String(photo.id), {
           feedback_type: 'like',
+          ...gate.payload,
         });
       } catch (err) {
         // Refused by a finished selection (issue 1733): nothing was written,
@@ -517,43 +566,7 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
       }
       if (onFeedbackChange) onFeedbackChange(photo.id);
       hideOverlay();
-      return;
-    }
-    if (
-      feedbackOptions?.requireNameEmail &&
-      !savedIdentityValue &&
-      (identityMode === 'self' || onRequireIdentity)
-    ) {
-      if (identityMode === 'self') {
-        setPendingAction({ type: 'like', photoId: photo.id });
-        setShowIdentityModal(true);
-      } else if (onRequireIdentity) {
-        onRequireIdentity('like', photo.id);
-      }
-      hideOverlay();
-      return;
-    }
-    // Optimistic UI: mark as liked immediately
-    if (onLikeSuccess) onLikeSuccess();
-    try {
-      await feedbackService.submitFeedback(slug!, String(photo.id), {
-        feedback_type: 'like',
-        guest_name: savedIdentityValue?.name,
-        guest_email: savedIdentityValue?.email,
-      });
-    } catch (err) {
-      // A locked pick goes back; otherwise keep the optimistic state, a
-      // refresh will reconcile.
-      if (feedbackLockKind(err) && onLikeRefused) {
-        onLikeRefused();
-        hideOverlay();
-        return;
-      }
-      if (feedbackLockKind(err)) onLikeSuccess?.();
-      else console.warn('Like submit failed, keeping optimistic UI', err);
-    }
-    if (onFeedbackChange) onFeedbackChange(photo.id);
-    hideOverlay();
+    });
   };
 
   const commentButton =
@@ -577,7 +590,7 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
       <button
         className={lane
           ? `${laneActionShown} ${LANE_CONTROL_BOX} ${LANE_CONTROL_SKIN} ${liked ? 'bg-danger text-white hover:opacity-90' : LANE_CONTROL_REST}`
-          : `p-2 rounded-full transition-colors ${liked ? 'bg-danger hover:opacity-90' : 'bg-white/90 hover:bg-white'}`}
+          : `p-2 rounded-full transition-colors ${COMPACT_ACTION_BUTTON} ${liked ? 'bg-danger hover:opacity-90' : 'bg-white/90 hover:bg-white'}`}
         onClick={handleLike}
         aria-label={likeToggleLabels && liked ? t('gallery.tile.unlikePhoto', 'Unlike photo') : t('gallery.tile.likePhoto', 'Like photo')}
         aria-pressed={liked}
@@ -585,7 +598,7 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
       >
         <Heart className={lane
           ? `w-4 h-4${liked ? ' fill-current' : ''}`
-          : `w-5 h-5 ${liked ? 'text-white fill-white' : 'text-neutral-800'}`}
+          : `w-5 h-5 ${COMPACT_ACTION_ICON} ${liked ? 'text-white fill-white' : 'text-neutral-800'}`}
         />
       </button>
     ) : null;
@@ -680,7 +693,15 @@ export const PhotoCard: React.FC<PhotoCardProps> = ({
       ref={setContainerRef}
       className={className}
       data-tour="photo"
-      style={lazy ? { ...style, opacity: !inView && fadeInWhenVisible ? 0 : 1 } : style}
+      // The size container the compact tile actions measure (issue 2776).
+      // Not in the lane, which has no overlay buttons and its own container.
+      // Safe for every layout: a tile's width always comes from its grid
+      // cell, column or px box, never from its contents.
+      style={{
+        ...(lane ? null : TILE_CONTAINER_STYLE),
+        ...style,
+        ...(lazy ? { opacity: !inView && fadeInWhenVisible ? 0 : 1 } : null),
+      }}
       onClick={handlePhotoClick}
       onFocus={lane ? handleLaneFocus : undefined}
       onBlur={lane ? handleLaneBlur : undefined}

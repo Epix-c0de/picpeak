@@ -140,8 +140,34 @@ const BANNER_MODES = ['inherit', 'custom', 'off'];
 const PHOTO_SORT_ORDERS = [
   'upload_date_desc', 'upload_date_asc',
   'capture_date_desc', 'capture_date_asc',
-  'filename_asc', 'filename_desc'
+  'filename_asc', 'filename_desc',
+  // The photographer's own order (migration 406); one direction only.
+  'custom_asc'
 ];
+// What Settings > Events may preset for new galleries: every order except
+// the photographer's own, which a new gallery has not arranged yet.
+const NEW_GALLERY_PHOTO_SORTS = PHOTO_SORT_ORDERS.filter((sort) => sort !== 'custom_asc');
+/** The stored global default, or the built-in one when unset or invalid. */
+function newGalleryPhotoSort(value) {
+  return NEW_GALLERY_PHOTO_SORTS.includes(value) ? value : 'upload_date_desc';
+}
+
+/**
+ * A gallery's default photo sort as the list query's `sort` / `order`
+ * (galleryQueryService), for callers that page the photos without a viewer's
+ * choice: the website embed. Mirrors parseDefaultPhotoSort in GalleryView.
+ */
+function photoListSortOf(defaultPhotoSort) {
+  switch (defaultPhotoSort) {
+  case 'upload_date_asc': return { sort: 'upload_date', order: 'asc' };
+  case 'capture_date_desc': return { sort: 'capture_date', order: 'desc' };
+  case 'capture_date_asc': return { sort: 'capture_date', order: 'asc' };
+  case 'filename_asc': return { sort: 'filename', order: 'asc' };
+  case 'filename_desc': return { sort: 'filename', order: 'desc' };
+  case 'custom_asc': return { sort: 'custom', order: 'asc' };
+  default: return { sort: 'upload_date', order: 'desc' };
+  }
+}
 
 // parseInt would rescue malformed settings instead of rejecting them:
 // parseInt('72oops') is 72, parseInt(72.5) is 72, parseInt([72]) is 72.
@@ -336,6 +362,9 @@ module.exports = {
   HERO_DIVIDER_STYLES,
   BANNER_MODES,
   PHOTO_SORT_ORDERS,
+  photoListSortOf,
+  NEW_GALLERY_PHOTO_SORTS,
+  newGalleryPhotoSort,
   validateHeroImageAnchor,
   getStoragePath,
   getEventFieldRequirements,

@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ClipboardCheck, Copy, Folders, FolderTree, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
+import { AlertCircle, ArrowUpDown, ClipboardCheck, Copy, Folders, FolderTree, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
 import type { Event } from '../../../types';
 import { Badge, Button, Card, Loading } from '../../../components/common';
-import { AdminPhotoGrid, AdminPhotoViewer, PhotoFilters, PhotoUploadModal, PhotoFilterPanel, PhotoExportMenu, EventCategoryManager, PhotoTrashModal, photoTrashQueryKey, PhotoDuplicatesModal, photoDuplicatesQueryKey } from '../../../components/admin';
+import { AdminPhotoGrid, AdminPhotoViewer, PhotoFilters, PhotoUploadModal, PhotoFilterPanel, PhotoExportMenu, EventCategoryManager, PhotoTrashModal, photoTrashQueryKey, PhotoDuplicatesModal, photoDuplicatesQueryKey, PhotoArrangeModal } from '../../../components/admin';
 import { PermissionGate } from '../../../components/admin/PermissionGate';
 import { usePermissions } from '../../../contexts/PermissionsContext';
 import { AdminPhoto, photosService, CREDIT_FILTER_NONE, type PhotoFilters as PhotoFilterParams, type FeedbackFilters, type FilterSummary } from '../../../services/photos.service';
@@ -67,6 +67,13 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
   const [showPhotoUpload, setShowPhotoUpload] = useState(false);
   const [showCategories, setShowCategories] = useState(initialCategoriesOpen);
   const [selectedPhoto, setSelectedPhoto] = useState<{ photo: AdminPhoto; index: number } | null>(null);
+  // The viewer's list emptied under it (issue 2742, codex review): its last
+  // photo was taken out of the filtered category. The viewer has nothing to
+  // show, so it is closed, rather than reopening on another photo once the
+  // filter changes.
+  useEffect(() => {
+    if (selectedPhoto && !photosLoading && photos.length === 0) setSelectedPhoto(null);
+  }, [selectedPhoto, photosLoading, photos.length]);
   // A selection belongs to one event and filter view. Sorting only changes
   // the order, so it does not start a new selection.
   const selectionScope = hashKey([id,
@@ -132,6 +139,7 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
   // The photo editor (issue 2619): its filter and marks while it is on, and
   // its start in the grid for an admin who may edit photos.
   const photoEditorOn = useFeatureEnabled('photoEditor');
+  const multiCategory = useFeatureEnabled('multiCategory');
   const canEditPhotos = photoEditorOn && (isSuperAdmin || hasPermission('photos.edit'));
   const editorFits = useEditorFits();
   // The editor started here keeps the photos it was opened with: a save can
@@ -156,6 +164,8 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
   const trashCount = trash?.items.length ?? 0;
   // Byte-identical copies in this gallery (issue 2194).
   const [showDuplicates, setShowDuplicates] = useState(false);
+  // Arrange photos: the photographer's own order.
+  const [showArrange, setShowArrange] = useState(false);
 
   // Deleting, hiding/showing or reviewing photos from this tab changes the
   // review bar's counts too, so every refresh also re-reads them.
@@ -195,6 +205,7 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
         eventId={parseInt(id!)}
         folderStructureDefault={toBoolean(event.folder_structure, false)}
         defaultFolderId={typeof folderFilter === 'number' ? folderFilter : null}
+        multiCategory={multiCategory}
       />
 
       {event.source_mode === 'reference' && event.external_path && (
@@ -354,6 +365,18 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
           >
             {t('events.categories')}
           </Button>
+          <PermissionGate permission="photos.edit">
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<ArrowUpDown className="w-4 h-4" />}
+              onClick={() => setShowArrange(true)}
+              disabled={photos.length === 0}
+              data-testid="photo-arrange-open"
+            >
+              {t('admin.photos.arrange.title')}
+            </Button>
+          </PermissionGate>
           {canManageFolders && !showFolderBar && (
             <Button
               variant="outline"
@@ -414,6 +437,21 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
         </div>
       </div>
 
+      <PhotoArrangeModal
+        open={showArrange}
+        eventId={eventId}
+        categories={filterCategories}
+        folders={folders}
+        defaultSort={event.default_photo_sort}
+        canChangeDefault={isSuperAdmin || hasPermission('events.edit')}
+        onClose={() => setShowArrange(false)}
+        onSaved={(result) => {
+          refetchPhotos();
+          // The gallery's default sort may now be "Photographer's order".
+          if (result?.defaultChanged) queryClient.invalidateQueries({ queryKey: ['admin-event', id] });
+        }}
+      />
+
       {canDelete && (
         <PhotoTrashModal
           eventId={eventId}
@@ -468,6 +506,7 @@ export const PhotosTab: React.FC<PhotosTabProps> = ({
           // including cached lists. Selection itself is shared with Export.
           key={selectionScope}
           photos={photos}
+          multiCategory={multiCategory}
           eventId={parseInt(id!)}
           onPhotoClick={(photo, index) => setSelectedPhoto({ photo, index })}
           onPhotosDeleted={refreshAfterPhotoChange}

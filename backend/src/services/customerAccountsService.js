@@ -71,6 +71,9 @@ const PREFILLABLE_FIELDS = [
   // gets German documents from the very first invoice, without
   // waiting for them to log in and pick their language.
   'preferred_language',
+  // Business vs consumer classification (#2446): drives consumer cancellation
+  // clauses and B2B late-payment notices from creation.
+  'customer_kind',
 ];
 
 /**
@@ -90,6 +93,9 @@ function sanitisePrefill(input) {
     if (!trimmed) continue;
     if (field === 'country_code') {
       out[field] = trimmed.toUpperCase().slice(0, 2);
+    } else if (field === 'customer_kind') {
+      const lowered = trimmed.toLowerCase();
+      if (lowered === 'business' || lowered === 'consumer') out[field] = lowered;
     } else {
       out[field] = trimmed;
     }
@@ -284,6 +290,7 @@ async function createDirect({ email, prefill, createdByAdminId, withinTransactio
       country_code: sanitised.country_code || null,
       country_name: sanitised.country_name || null,
       preferred_language: preferredLanguage,
+      customer_kind: sanitised.customer_kind || null,
       password_hash: null,
       is_active: formatBoolean(true),
       must_change_password: formatBoolean(false),
@@ -376,6 +383,10 @@ async function acceptInvitationOnce({ token, name, password, profile }) {
   // anything (e.g. an admin's typo in the company name).
   const adminPrefill = decodePrefill(invitation.prefill_data) || {};
   const customerProfile = sanitisePrefill(profile) || {};
+  // Classification is the studio's call, never self-assigned by the customer
+  // on accept-invite (it governs consumer cancellation clauses and B2B
+  // late-payment notices).
+  delete customerProfile.customer_kind;
   const merged = { ...adminPrefill, ...customerProfile };
   // The legacy single-name field still wins over a separately-typed
   // display_name only if the merged record didn't carry one. Keeps backwards
@@ -442,6 +453,7 @@ async function acceptInvitationOnce({ token, name, password, profile }) {
       overwriteIfSet('city');
       overwriteIfSet('state');
       overwriteIfSet('country_code');
+      overwriteIfSet('customer_kind');
       if (merged.preferred_language) updates.preferred_language = merged.preferred_language;
       // Still passive: a concurrent acceptance or an admin-set password
       // since the read above must not be overwritten. Still at the invited
@@ -479,6 +491,7 @@ async function acceptInvitationOnce({ token, name, password, profile }) {
         state: merged.state || null,
         country_code: merged.country_code || null,
         preferred_language: preferredLanguage,
+        customer_kind: merged.customer_kind || null,
         password_hash: passwordHash,
         is_active: formatBoolean(true),
         // must_change_password is decorative today — accept-invite always
@@ -687,6 +700,7 @@ async function updateCustomer(id, updates, updatedByAdminId) {
   // Set when marketing_opt_out actually flips, so the dedicated consent
   // event can be logged after the write lands.
   let marketingConsentTransition = null;
+  let whatsappConsentTransition = null;
   const customer = await db('customer_accounts').where('id', id).first();
   if (!customer) {
     throw new NotFoundError('Customer', id);
@@ -735,6 +749,9 @@ async function updateCustomer(id, updates, updatedByAdminId) {
     // Business or consumer (migration 352, issue 2439). Null = decided from
     // company name / VAT ID (utils/customerKind).
     'customer_kind',
+    // WhatsApp consent (migration 394). Set by the admin once the customer
+    // agreed; nothing goes out by WhatsApp without it.
+    'whatsapp_opt_in',
   ];
   for (const f of fields) {
     if (updates[f] !== undefined) {
@@ -779,6 +796,16 @@ async function updateCustomer(id, updates, updatedByAdminId) {
           // named marketing_opt_out was touched — not the new value, and not
           // that an admin made the change on the customer's behalf.
           marketingConsentTransition = nowOptedOut;
+        }
+      } else if (f === 'whatsapp_opt_in') {
+        // Stamp only on the switch to on, like marketing_opt_out: a full
+        // profile save that leaves it on keeps the moment consent was given.
+        const wasOptedIn = [true, 1, '1'].includes(customer.whatsapp_opt_in);
+        const nowOptedIn = updates[f] === true || updates[f] === 'true' || updates[f] === 1 || updates[f] === '1';
+        allowed[f] = formatBoolean(nowOptedIn);
+        if (wasOptedIn !== nowOptedIn) {
+          allowed.whatsapp_opt_in_at = nowOptedIn ? new Date().toISOString() : null;
+          whatsappConsentTransition = nowOptedIn;
         }
       } else if (f === 'rebill_attach_proof') {
         // Tri-state override. null/'' → NULL (inherit global default);
@@ -896,6 +923,14 @@ async function updateCustomer(id, updates, updatedByAdminId) {
   if (marketingConsentTransition !== null) {
     await logActivity('customer_marketing_opt_out',
       { customerId: id, optOut: marketingConsentTransition, source: 'admin' },
+      null,
+      { type: 'admin', id: updatedByAdminId }
+    );
+  }
+
+  if (whatsappConsentTransition !== null) {
+    await logActivity('customer_whatsapp_opt_in',
+      { customerId: id, optIn: whatsappConsentTransition, source: 'admin' },
       null,
       { type: 'admin', id: updatedByAdminId }
     );
@@ -1030,7 +1065,8 @@ async function acceptedInvitationQueueIds(trx, customerId) {
   }
   if (!windows.length) return [];
   const rows = await trx('email_queue')
-    .where('email_type', 'customer_invitation')
+    // The reminder (migration 394) went to the same address in the same window.
+    .whereIn('email_type', ['customer_invitation', 'customer_invitation_reminder'])
     .whereIn('status', ['pending', PROTECTED_PENDING_STATUS, 'sent', 'failed', 'cancelled'])
     .where((w) => {
       for (const win of windows) {
@@ -1074,7 +1110,7 @@ async function acceptedInvitationQueueIds(trx, customerId) {
  * currentAddressSince covers only the latest one.
  */
 const ADMIN_ACCOUNT_MAIL = ['admin_invitation', 'admin_password_reset'];
-const NOT_FORMER_ADDRESS_MAIL = ['customer_invitation', ...ADMIN_ACCOUNT_MAIL];
+const NOT_FORMER_ADDRESS_MAIL = ['customer_invitation', 'customer_invitation_reminder', ...ADMIN_ACCOUNT_MAIL];
 
 async function formerAddressWindows(trx, customer) {
   const rows = await trx('accounting_change_history')
@@ -1328,6 +1364,33 @@ async function eraseCustomer(id, erasedByAdminId) {
     : { type: 'system' };
   let erasedContracts = { cancelled: [], redacted: [], retained: [] };
   const signerQueueTargets = await contractSignerQueueTargets(contractPlan);
+  // WhatsApp (migration 394 queues reminders to opted-in customers): rows
+  // are found by their owner. Rows without one (the per-event gallery
+  // messages) fall back to the customer's current number. Schema reads happen
+  // before the transaction, like the others here.
+  const whatsappQueueTable = await db.schema.hasTable('whatsapp_queue');
+  const whatsappOwnerColumn = whatsappQueueTable && await db.schema.hasColumn('whatsapp_queue', 'customer_account_id');
+  const normalizeWhatsapp = (value) => {
+    try {
+      return value ? require('./whatsappService').normalizePhone(value) : null;
+    } catch (_) {
+      return null;
+    }
+  };
+  const whatsappPhone = whatsappQueueTable ? normalizeWhatsapp(customer.phone) : null;
+  // Rows without an owner (the per-event gallery message) store the number
+  // as it was entered, spaces and all. Compare in normalised form: the ids of
+  // the ownerless rows addressed to this customer's number.
+  let ownerlessWhatsappIds = [];
+  if (whatsappPhone) {
+    const ownerless = await db('whatsapp_queue')
+      .modify((q) => { if (whatsappOwnerColumn) q.whereNull('customer_account_id'); })
+      .whereNot('recipient_phone', 'erased')
+      .select('id', 'recipient_phone');
+    ownerlessWhatsappIds = ownerless
+      .filter((row) => normalizeWhatsapp(row.recipient_phone) === whatsappPhone)
+      .map((row) => row.id);
+  }
   // Campaigns touched by the email_queue cancellation below (#1593 bug 3) —
   // their email_campaign_recipients rows and counters are recomputed once
   // this transaction commits (recomputeCounts reads through the shared
@@ -1336,6 +1399,7 @@ async function eraseCustomer(id, erasedByAdminId) {
   const touchedCampaignIds = new Set();
   let clearedEventContacts = [];
   let forgottenWorkflowRuns = [];
+  let erasedBookingRequests = [];
 
   await db.transaction(async (trx) => {
     await customerContactsService.lockForErasure(trx, id);
@@ -1362,7 +1426,7 @@ async function eraseCustomer(id, erasedByAdminId) {
     // Booking requests (issue 2440): the client's details on requests linked
     // to this customer or sent from one of its addresses.
     const bookingEmails = await trx('customer_contacts').where({ customer_account_id: id }).pluck('email');
-    await require('./bookingService').forgetCustomer(trx, id, [customer.email, ...bookingEmails]);
+    erasedBookingRequests = await require('./bookingService').forgetCustomer(trx, id, [customer.email, ...bookingEmails]);
 
     // email_queue (#1593): cancel what hasn't gone out yet, then redact the
     // variables + recipient on every row for this address that isn't
@@ -1503,6 +1567,25 @@ async function eraseCustomer(id, erasedByAdminId) {
       touchedCampaignIds.add(row.campaign_id);
     }
 
+    // whatsapp_queue: what has not gone out is cancelled (a row mid-send
+    // keeps its claim guard from being marked sent), and no row keeps the
+    // number or its message data afterwards.
+    const customerWhatsapp = (query) => query.where((q) => {
+      if (whatsappOwnerColumn) q.where('customer_account_id', id);
+      if (ownerlessWhatsappIds.length) q.orWhereIn('id', ownerlessWhatsappIds);
+      if (!whatsappOwnerColumn && !ownerlessWhatsappIds.length) q.whereRaw('1 = 0');
+    });
+    if (whatsappQueueTable) {
+      await customerWhatsapp(trx('whatsapp_queue'))
+        .whereIn('status', ['pending', 'sending'])
+        .update({ status: 'cancelled' });
+      await customerWhatsapp(trx('whatsapp_queue'))
+        .update({
+          recipient_phone: 'erased',
+          message_data: JSON.stringify({ redacted: true, reason: 'customer_erased' }),
+        });
+    }
+
     await auditedUpdate(trx, 'customer_accounts', { id }, {
       email: sentinelEmail,
       salutation: null,
@@ -1510,6 +1593,8 @@ async function eraseCustomer(id, erasedByAdminId) {
       last_name: null,
       display_name: null,
       phone: null,
+      whatsapp_opt_in: formatBoolean(false),
+      whatsapp_opt_in_at: null,
       company_name: null,
       billing_email: null,
       vat_id: null,
@@ -1528,6 +1613,21 @@ async function eraseCustomer(id, erasedByAdminId) {
     }, { actor: erasedByAdminId || null, source: 'customer.erase' });
     // After the erasure's own entry, which still holds the erased values.
     await redactCustomerHistory(trx, id);
+    if (await trx.schema.hasTable('album_draft_approvals')) {
+      await trx('album_draft_approvals')
+        .where({ customer_account_id: id })
+        .update({ actor_name: null, notes: null, session_digest: null, customer_account_id: null });
+    }
+    if (await trx.schema.hasTable('album_draft_comments')) {
+      await trx('album_draft_comments')
+        .where({ customer_account_id: id })
+        .update({ author_name: null, body: '[removed]', customer_account_id: null });
+    }
+    if (await trx.schema.hasTable('invoice_stripe_payments')) {
+      await trx('invoice_stripe_payments')
+        .where({ customer_account_id: id })
+        .update({ payer_email: null, updated_at: new Date().toISOString() });
+    }
 
     // Drop pending invitations the customer hasn't accepted yet AND any
     // that ARE pointed at this customer (accepted_customer_id) — keep the
@@ -1584,6 +1684,14 @@ async function eraseCustomer(id, erasedByAdminId) {
   }
 
   await customerDocumentsService.purgeFiles(erasedDocuments);
+
+  // Booking events in the studio's external calendar (issue 2830): removed
+  // for declined requests, rewritten with the redacted name for live
+  // bookings. After the commit: these are outbound calls. A failure is
+  // recorded on the request and retried by booking housekeeping.
+  await require('./bookingService').afterCustomerErased(erasedBookingRequests).catch((err) => {
+    logger.warn('Booking calendar cleanup after erasure failed', { customerId: id, err: err.message });
+  });
 
   await logActivity('customer_erased',
     {
