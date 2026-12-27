@@ -25,13 +25,29 @@ router.get('/conversations', async (req, res) => {
   }
 });
 
+// Resolve a clients.id to the user_profiles.id stored in messages.client_id
+async function resolveMessageClientId(clientId, adminId) {
+  const { data, error } = await supabase.select(
+    'clients',
+    `select=id,user_id&id=eq.${clientId}&owner_admin_id=eq.${adminId}&limit=1`
+  );
+  if (error) return { error };
+  if (!data?.length) return { notFound: true };
+  return { messageClientId: data[0].user_id || null };
+}
+
 // GET /api/epix/inbox/messages/:clientId — load a conversation thread
 router.get('/messages/:clientId', async (req, res) => {
   try {
     if (!isUuid(req.params.clientId)) return res.status(400).json({ error: 'Invalid client id' });
+    const resolved = await resolveMessageClientId(req.params.clientId, req.epixAdminId);
+    if (resolved.error) return res.status(502).json({ error: resolved.error });
+    if (resolved.notFound) return res.status(404).json({ error: 'Client not found' });
+    if (!resolved.messageClientId) return res.json({ messages: [] });
+
     const { data, error } = await supabase.select(
       'messages',
-      `select=*&owner_admin_id=eq.${req.epixAdminId}&client_id=eq.${req.params.clientId}&order=created_at.asc`
+      `select=*&owner_admin_id=eq.${req.epixAdminId}&client_id=eq.${resolved.messageClientId}&order=created_at.asc`
     );
     if (error) return res.status(502).json({ error });
     res.json({ messages: data || [] });
@@ -49,16 +65,16 @@ router.post('/messages', async (req, res) => {
       return res.status(400).json({ error: 'client_id and content are required' });
     }
     if (!isUuid(client_id)) return res.status(400).json({ error: 'Invalid client id' });
-    const { data: clients, error: clientError } = await supabase.select(
-      'clients',
-      `select=id&id=eq.${client_id}&owner_admin_id=eq.${req.epixAdminId}&limit=1`
-    );
-    if (clientError) return res.status(502).json({ error: clientError });
-    if (!clients?.length) return res.status(404).json({ error: 'Client not found' });
+    const resolved = await resolveMessageClientId(client_id, req.epixAdminId);
+    if (resolved.error) return res.status(502).json({ error: resolved.error });
+    if (resolved.notFound) return res.status(404).json({ error: 'Client not found' });
+    if (!resolved.messageClientId) {
+      return res.status(400).json({ error: 'Client has not linked a mobile account yet' });
+    }
 
     const { data, error } = await supabase.insert('messages', {
       owner_admin_id: req.epixAdminId,
-      client_id,
+      client_id: resolved.messageClientId,
       content,
       sender_role: 'admin',
       is_read: false,
@@ -75,9 +91,14 @@ router.post('/messages', async (req, res) => {
 router.patch('/messages/read/:clientId', async (req, res) => {
   try {
     if (!isUuid(req.params.clientId)) return res.status(400).json({ error: 'Invalid client id' });
+    const resolved = await resolveMessageClientId(req.params.clientId, req.epixAdminId);
+    if (resolved.error) return res.status(502).json({ error: resolved.error });
+    if (resolved.notFound) return res.status(404).json({ error: 'Client not found' });
+    if (!resolved.messageClientId) return res.json({ success: true });
+
     const { error } = await supabase.update(
       'messages',
-      `owner_admin_id=eq.${req.epixAdminId}&client_id=eq.${req.params.clientId}&sender_role=eq.client&is_read=eq.false`,
+      `owner_admin_id=eq.${req.epixAdminId}&client_id=eq.${resolved.messageClientId}&sender_role=eq.client&is_read=eq.false`,
       { is_read: true }
     );
     if (error) return res.status(502).json({ error });

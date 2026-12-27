@@ -13,13 +13,31 @@ const logger = require('../../utils/logger');
 router.get('/', async (req, res) => {
   try {
     const { status, search, limit = 200 } = req.query;
-    let query = `select=*,clients(id,name),payment_gateways(shortcode,till_number)&owner_admin_id=eq.${req.epixAdminId}&order=created_at.desc`;
+    let query = `select=*,clients(id,name)&owner_admin_id=eq.${req.epixAdminId}&order=created_at.desc`;
     if (limit) query += `&limit=${parseInt(limit, 10)}`;
 
     const { data, error } = await supabase.select('transactions', query);
     if (error) return res.status(502).json({ error });
 
     let rows = data || [];
+
+    // transactions.payment_gateway_id has no FK declaration, so PostgREST
+    // cannot embed payment_gateways. Resolve the gateway rows separately.
+    const gatewayIds = [...new Set(rows.map((r) => r.payment_gateway_id).filter(Boolean))];
+    const gatewayMap = new Map();
+    if (gatewayIds.length > 0) {
+      const { data: gateways, error: gatewayError } = await supabase.select(
+        'payment_gateways',
+        `select=id,shortcode,till_number&id=in.(${gatewayIds.join(',')})`
+      );
+      if (gatewayError) return res.status(502).json({ error: gatewayError });
+      (gateways || []).forEach((g) => gatewayMap.set(g.id, g));
+    }
+    rows = rows.map((r) => ({
+      ...r,
+      payment_gateways: gatewayMap.get(r.payment_gateway_id) || null,
+    }));
+
     if (status && status !== 'all') {
       rows = rows.filter((r) => r.status === status);
     }

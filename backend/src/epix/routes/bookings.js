@@ -111,7 +111,17 @@ router.put('/availability', async (req, res) => {
       }
     );
     if (error) return res.status(502).json({ error });
-    res.json({ availability: data?.[0] });
+    let row = data?.[0];
+    if (!row) {
+      const ins = await supabase.insert('admin_calendar_availability', {
+        admin_id: req.epixAdminId,
+        date,
+        status,
+      });
+      if (ins.error) return res.status(502).json({ error: ins.error });
+      row = ins.data?.[0] || null;
+    }
+    res.json({ availability: row });
   } catch (err) {
     logger.error('[epix] availability update error:', err);
     res.status(500).json({ error: 'Failed to update availability' });

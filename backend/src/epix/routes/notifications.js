@@ -18,7 +18,12 @@ router.get('/', async (req, res) => {
       `select=*&owner_admin_id=eq.${req.epixAdminId}&order=created_at.desc&limit=20`
     );
     if (error) return res.status(502).json({ error });
-    res.json({ notifications: data || [] });
+    // The table stores the text in `body`; the dashboard reads `message`.
+    const notifications = (data || []).map((n) => ({
+      ...n,
+      message: n.body ?? n.message ?? '',
+    }));
+    res.json({ notifications });
   } catch (err) {
     logger.error('[epix] notifications list error:', err);
     res.status(500).json({ error: 'Failed to load notifications' });
@@ -51,16 +56,25 @@ router.post('/', async (req, res) => {
       `select=id,user_id&id=in.(${uniqueClientIds.join(',')})&owner_admin_id=eq.${req.epixAdminId}`
     );
     if (clientsError) return res.status(502).json({ error: clientsError });
-    if ((clients || []).length !== uniqueClientIds.length || clients.some((client) => !client.user_id)) {
+    if ((clients || []).length !== uniqueClientIds.length) {
       return res.status(404).json({ error: 'One or more clients are not linked to this photographer' });
     }
 
-    const rows = clients.map((client) => ({
+    // Walk-in clients have no app account (`user_id` is null); skip them.
+    const linkedClients = clients.filter((client) => client.user_id);
+    if (!linkedClients.length) {
+      return res.status(400).json({ error: 'None of the selected clients have a linked app account' });
+    }
+
+    const rows = linkedClients.map((client) => ({
       user_id: client.user_id,
       owner_admin_id: req.epixAdminId,
+      client_id: client.id,
       title,
-      message,
+      body: message,
       type: 'admin_broadcast',
+      read: false,
+      is_read: false,
     }));
     const { error } = await supabase.insertMany('notifications', rows);
     if (error) return res.status(502).json({ error });

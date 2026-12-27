@@ -68,7 +68,6 @@ router.post('/', async (req, res) => {
       owner_admin_id: req.epixAdminId,
       name: name?.trim() || normalizedPhone,
       phone: normalizedPhone,
-      mobile_number: normalizedPhone,
       total_paid: 0,
     });
     if (error) return res.status(502).json({ error });
@@ -87,7 +86,7 @@ router.delete('/:id', async (req, res) => {
 
     const { data: ownedClients, error: clientError } = await supabase.select(
       'clients',
-      `select=id&id=eq.${clientId}&owner_admin_id=eq.${req.epixAdminId}&limit=1`
+      `select=id,user_id&id=eq.${clientId}&owner_admin_id=eq.${req.epixAdminId}&limit=1`
     );
     if (clientError) return res.status(502).json({ error: clientError });
     if (!ownedClients?.length) return res.status(404).json({ error: 'Client not found' });
@@ -111,11 +110,15 @@ router.delete('/:id', async (req, res) => {
       );
       if (galleryDeleteError) return res.status(502).json({ error: galleryDeleteError });
     }
-    const { error: messagesError } = await supabase.remove(
-      'messages',
-      `client_id=eq.${clientId}&owner_admin_id=eq.${req.epixAdminId}`
-    );
-    if (messagesError) return res.status(502).json({ error: messagesError });
+    // messages.client_id references user_profiles.id, not clients.id.
+    const messageClientId = ownedClients[0].user_id;
+    if (messageClientId) {
+      const { error: messagesError } = await supabase.remove(
+        'messages',
+        `client_id=eq.${messageClientId}&owner_admin_id=eq.${req.epixAdminId}`
+      );
+      if (messagesError) return res.status(502).json({ error: messagesError });
+    }
     const { error } = await supabase.remove(
       'clients',
       `id=eq.${clientId}&owner_admin_id=eq.${req.epixAdminId}`

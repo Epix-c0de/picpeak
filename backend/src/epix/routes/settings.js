@@ -46,7 +46,16 @@ router.put('/branding', async (req, res) => {
       }
     );
     if (error) return res.status(502).json({ error });
-    res.json({ branding: data?.[0] });
+    let row = data?.[0];
+    if (!row) {
+      const ins = await supabase.insert('brand_settings', {
+        admin_id: req.epixAdminId,
+        ...updates,
+      });
+      if (ins.error) return res.status(502).json({ error: ins.error });
+      row = ins.data?.[0] || null;
+    }
+    res.json({ branding: row });
   } catch (err) {
     logger.error('[epix] branding update error:', err);
     res.status(500).json({ error: 'Failed to update branding' });
@@ -234,12 +243,14 @@ router.put('/payment', async (req, res) => {
     }
 
     if (Object.keys(adminUpdates).length) {
-      const { error } = await supabase.restFetch(
+      const { data, error } = await supabase.restFetch(
         supabase.restUrl('admin_settings', `admin_id=eq.${req.epixAdminId}`),
         { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(adminUpdates) }
       );
       if (error) {
-        // Row may not exist yet — create it.
+        errors.push(error);
+      } else if (!data?.length) {
+        // PATCH on a missing row returns [] — create it.
         const ins = await supabase.insert('admin_settings', {
           admin_id: req.epixAdminId,
           ...adminUpdates,
@@ -249,14 +260,21 @@ router.put('/payment', async (req, res) => {
     }
 
     if (Object.keys(credUpdates).length) {
-      const { error } = await supabase.restFetch(
+      const { data, error } = await supabase.restFetch(
         supabase.restUrl('payment_settings', `admin_id=eq.${req.epixAdminId}`),
         { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(credUpdates) }
       );
       if (error) {
+        errors.push(error);
+      } else if (!data?.length) {
+        // These four credential columns are NOT NULL without defaults.
         const ins = await supabase.insert('payment_settings', {
-          admin_id: req.epixAdminId,
+          mpesa_shortcode: '',
+          mpesa_consumer_key: '',
+          mpesa_consumer_secret: '',
+          mpesa_passkey: '',
           ...credUpdates,
+          admin_id: req.epixAdminId,
         });
         if (ins.error) errors.push(ins.error);
       }
