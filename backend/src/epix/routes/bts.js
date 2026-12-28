@@ -9,6 +9,44 @@ const router = express.Router();
 const supabase = require('../services/supabase');
 const logger = require('../../utils/logger');
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Fields a moderator may change from the detail view. Anything else in the
+// body (counters, foreign keys, other admins' ownership) is dropped.
+const POST_MODERATION_FIELDS = [
+  'title', 'caption', 'category', 'shoot_type', 'visibility',
+  'is_active', 'expires_at', 'scheduled_for', 'media_url', 'media_type',
+];
+const ANNOUNCEMENT_MODERATION_FIELDS = [
+  'title', 'description', 'content', 'tag', 'cta', 'category', 'visibility',
+  'is_active', 'is_published', 'expires_at', 'scheduled_for', 'media_url', 'media_type',
+];
+
+function pickModerationFields(body, allowed) {
+  const patch = {};
+  for (const key of allowed) {
+    if (body && Object.prototype.hasOwnProperty.call(body, key)) patch[key] = body[key];
+  }
+  return patch;
+}
+
+/** Ownership scope: only rows this admin created or owns may be moderated. */
+function ownerScope(adminId, id) {
+  return `id=eq.${id}&or=(admin_id.eq.${adminId},owner_admin_id.eq.${adminId},created_by.eq.${adminId})`;
+}
+
+function announceScope(adminId, id) {
+  return `id=eq.${id}&or=(created_by_admin.eq.${adminId},created_by.eq.${adminId},owner_admin_id.eq.${adminId},admin_id.eq.${adminId})`;
+}
+
+function sendSupabaseError(res, error, fallback) {
+  const message = typeof error === 'string' ? error : error?.message;
+  if (message && /row-level security|permission denied/i.test(message)) {
+    return res.status(403).json({ error: 'You do not own this item' });
+  }
+  return res.status(502).json({ error: message || fallback });
+}
+
 // GET /api/epix/bts — list BTS posts
 router.get('/posts', async (req, res) => {
   try {
@@ -78,6 +116,110 @@ router.post('/announcements', async (req, res) => {
   } catch (err) {
     logger.error('[epix] announcement create error:', err);
     res.status(500).json({ error: 'Failed to create announcement' });
+  }
+});
+
+// ---- Detail + moderation -------------------------------------------------
+
+// GET /api/epix/bts/posts/:id ?" single post for the moderation view
+router.get('/posts/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!UUID_RE.test(id)) return res.status(400).json({ error: 'Invalid post id' });
+    const { data, error } = await supabase.select('bts_posts', `select=*&${ownerScope(req.epixAdminId, id)}&limit=1`);
+    if (error) return sendSupabaseError(res, error, 'Failed to load the post');
+    if (!data?.length) return res.status(404).json({ error: 'Post not found' });
+    res.json({ post: data[0] });
+  } catch (err) {
+    logger.error('[epix] bts post detail error:', err);
+    res.status(500).json({ error: 'Failed to load the post' });
+  }
+});
+
+// PATCH /api/epix/bts/posts/:id ?" moderate (publish, expire, re-scope, edit)
+router.patch('/posts/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!UUID_RE.test(id)) return res.status(400).json({ error: 'Invalid post id' });
+    const patch = pickModerationFields(req.body, POST_MODERATION_FIELDS);
+    if (Object.keys(patch).length === 0) {
+      return res.status(400).json({ error: 'No modifiable fields supplied' });
+    }
+    const { data, error } = await supabase.update('bts_posts', `${ownerScope(req.epixAdminId, id)}&limit=1`, patch);
+    if (error) return sendSupabaseError(res, error, 'Failed to update the post');
+    if (!data?.length) return res.status(404).json({ error: 'Post not found' });
+    logger.info(`[epix] bts post ${id} moderated by ${req.epixAdminId}: ${Object.keys(patch).join(',')}`);
+    res.json({ post: data[0] });
+  } catch (err) {
+    logger.error('[epix] bts post update error:', err);
+    res.status(500).json({ error: 'Failed to update the post' });
+  }
+});
+
+// DELETE /api/epix/bts/posts/:id ?" remove a post outright
+router.delete('/posts/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!UUID_RE.test(id)) return res.status(400).json({ error: 'Invalid post id' });
+    const { data, error } = await supabase.remove('bts_posts', `${ownerScope(req.epixAdminId, id)}&limit=1`);
+    if (error) return sendSupabaseError(res, error, 'Failed to delete the post');
+    if (!data?.length) return res.status(404).json({ error: 'Post not found' });
+    logger.info(`[epix] bts post ${id} deleted by ${req.epixAdminId}`);
+    res.json({ success: true });
+  } catch (err) {
+    logger.error('[epix] bts post delete error:', err);
+    res.status(500).json({ error: 'Failed to delete the post' });
+  }
+});
+
+// GET /api/epix/bts/announcements/:id ?" single announcement
+router.get('/announcements/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!UUID_RE.test(id)) return res.status(400).json({ error: 'Invalid announcement id' });
+    const { data, error } = await supabase.select('announcements', `select=*&${announceScope(req.epixAdminId, id)}&limit=1`);
+    if (error) return sendSupabaseError(res, error, 'Failed to load the announcement');
+    if (!data?.length) return res.status(404).json({ error: 'Announcement not found' });
+    res.json({ announcement: data[0] });
+  } catch (err) {
+    logger.error('[epix] announcement detail error:', err);
+    res.status(500).json({ error: 'Failed to load the announcement' });
+  }
+});
+
+// PATCH /api/epix/bts/announcements/:id ?" moderate an announcement
+router.patch('/announcements/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!UUID_RE.test(id)) return res.status(400).json({ error: 'Invalid announcement id' });
+    const patch = pickModerationFields(req.body, ANNOUNCEMENT_MODERATION_FIELDS);
+    if (Object.keys(patch).length === 0) {
+      return res.status(400).json({ error: 'No modifiable fields supplied' });
+    }
+    const { data, error } = await supabase.update('announcements', `${announceScope(req.epixAdminId, id)}&limit=1`, patch);
+    if (error) return sendSupabaseError(res, error, 'Failed to update the announcement');
+    if (!data?.length) return res.status(404).json({ error: 'Announcement not found' });
+    logger.info(`[epix] announcement ${id} moderated by ${req.epixAdminId}: ${Object.keys(patch).join(',')}`);
+    res.json({ announcement: data[0] });
+  } catch (err) {
+    logger.error('[epix] announcement update error:', err);
+    res.status(500).json({ error: 'Failed to update the announcement' });
+  }
+});
+
+// DELETE /api/epix/bts/announcements/:id ?" remove an announcement
+router.delete('/announcements/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!UUID_RE.test(id)) return res.status(400).json({ error: 'Invalid announcement id' });
+    const { data, error } = await supabase.remove('announcements', `${announceScope(req.epixAdminId, id)}&limit=1`);
+    if (error) return sendSupabaseError(res, error, 'Failed to delete the announcement');
+    if (!data?.length) return res.status(404).json({ error: 'Announcement not found' });
+    logger.info(`[epix] announcement ${id} deleted by ${req.epixAdminId}`);
+    res.json({ success: true });
+  } catch (err) {
+    logger.error('[epix] announcement delete error:', err);
+    res.status(500).json({ error: 'Failed to delete the announcement' });
   }
 });
 

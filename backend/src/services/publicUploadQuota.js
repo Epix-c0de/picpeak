@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const { db } = require('../database/db');
 const { getStoragePath } = require('../config/storage');
 const { getStorage } = require('./storage');
+const storageQuota = require('./storageQuota');
 const logger = require('../utils/logger');
 
 const MiB = 1024 * 1024;
@@ -373,9 +374,20 @@ async function prepareObject(session, key, size) {
     const request = await trx('public_upload_requests').where({ id: session.id, active: 1 }).first();
     if (!request || Number(request.bytes) < size || request.files < 1) throw refusal('UPLOAD_RESERVATION_LOST', 409);
     await headroom(trx, stat, 0, session.limits);
+    // Hold the original's bytes against the gallery owner's storage quota
+    // before anything is written to the backend. A refusal rolls back this
+    // whole transaction, leaving no object ledger row either.
+    let storageReservation = null;
+    if (request.event_id != null) {
+      storageReservation = await storageQuota.reserveForUpload(trx, {
+        adminId: request.account_id,
+        eventId: request.event_id,
+        bytes: size,
+      });
+    }
     const object = { id: crypto.randomUUID(), request_id: session.id, object_key: key, bytes: size, files: 1,
       event_id: request.event_id, guest_scope: request.guest_scope, transfer_id: request.transfer_id, account_id: request.account_id,
-      upload_kind: request.upload_kind };
+      upload_kind: request.upload_kind, storage_reservation_id: storageReservation?.id || null };
     await trx('public_upload_objects').insert(object);
     await trx('public_upload_requests').where({ id: session.id }).update({ bytes: Number(request.bytes) - size, files: request.files - 1 });
     return { ...object, isCancelled: session.isCancelled };
@@ -392,6 +404,12 @@ async function commitObject(object, type, writeRow) {
     // An authenticated upload is charged to nothing once it is stored.
     if (charge.upload_kind === 'admin') await trx('public_upload_objects').where({ id: object.id }).del();
     else await trx('public_upload_objects').where({ id: object.id }).update({ state: 'stored', reference_type: type, reference_id: id, pending: type === 'photo' ? 1 : 0 });
+    // The photo row is now committed: settle the storage hold into used_bytes
+    // (the photos trigger already counted the row in this same transaction).
+    if (object.storage_reservation_id) {
+      if (type === 'photo') await storageQuota.commitReservation(trx, object.storage_reservation_id);
+      else await storageQuota.releaseReservation(trx, object.storage_reservation_id);
+    }
     return id;
   });
 }
@@ -418,12 +436,23 @@ async function unfinishedKeys(keys) {
   return new Set(rows.map((row) => row.object_key));
 }
 
+async function releaseStorageHold(reservationId) {
+  if (!reservationId) return;
+  try {
+    await storageQuota.releaseReservation(db, reservationId);
+  } catch (err) {
+    logger.warn('Storage hold release failed; the hold expires on its own', { reservationId, error: err.message });
+  }
+}
+
 async function failedObject(object, { storage, settled }) {
   // A commit whose acknowledgement was lost may already have associated the
   // row and charge. Never compensate a successfully committed reference.
   // The reaper may have marked it meanwhile; this attempt still owns it.
   const current = await db('public_upload_objects').where({ id: object.id }).first('state', 'upload_kind');
   if (!current || !UNSETTLED.includes(current.state)) return;
+  // This upload never became a photo: give the held quota back at once.
+  await releaseStorageHold(object.storage_reservation_id);
   const own = () => db('public_upload_objects').where({ id: object.id }).whereIn('state', UNSETTLED);
   if (current.upload_kind === 'admin') {
     // No allowance to protect: the hold ends with the attempt either way. But
@@ -483,7 +512,7 @@ async function finish(session, { reaped = false } = {}) {
     // A public object keeps its lifetime charge whatever its state.
     await trx('public_upload_objects').where({ request_id: session.id, state: 'promoting' }).update({ state: 'uncertain' });
     const objects = await trx('public_upload_objects').where({ request_id: session.id, state: 'uncertain' })
-      .select('id', 'object_key', 'state', 'upload_kind');
+      .select('id', 'object_key', 'state', 'upload_kind', 'storage_reservation_id');
     await trx('public_upload_requests').where({ active: 0 }).where('created_at', '<', new Date(Date.now() - 86400000).toISOString()).del();
     return objects;
   });
@@ -502,6 +531,7 @@ async function dropObjects(objects, { settled = false } = {}) {
       logger.warn('Upload object cleanup failed; its ledger record is kept', { objectId: object.id, error: err.message });
       continue;
     }
+    await releaseStorageHold(object.storage_reservation_id);
     const row = db('public_upload_objects').where({ id: object.id, state: object.state });
     if (settled && object.upload_kind === 'admin') await row.del();
     else if (object.state === 'uncertain' && !settled) await row.update(discarded());
@@ -596,7 +626,7 @@ async function retryRetainedObjects() {
   const objects = await db('public_upload_objects').where('id', '>', retryCursor)
     .where(q => q.where({ state: 'uncertain' }).orWhere(old => old.where({ state: 'discarded' }).where('created_at', '<', cutoff)))
     .whereNotExists(db('public_upload_requests as r').select('r.id').whereColumn('r.id', 'public_upload_objects.request_id').where('r.active', 1))
-    .orderBy('id').select('id', 'object_key', 'state', 'upload_kind').limit(100);
+    .orderBy('id').select('id', 'object_key', 'state', 'upload_kind', 'storage_reservation_id').limit(100);
   retryCursor = objects.length === 100 ? objects[99].id : '';
   await dropObjects(objects);
 }
@@ -607,6 +637,7 @@ function startMaintenance() {
   if (maintenance) return;
   maintenance = setInterval(() => {
     heartbeat().then(cleanupAbandoned).then(retryRetainedObjects).then(reconcilePending)
+      .then(() => storageQuota.releaseExpiredReservations().catch(() => {}))
       .catch(err => logger.warn('Public upload maintenance failed', { error: err.message }));
   }, HEARTBEAT_MS);
   maintenance.unref();

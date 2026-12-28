@@ -1,25 +1,49 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { Lock, Mail, Eye, EyeOff, AlertCircle, ShieldCheck, KeyRound, ArrowLeft, Fingerprint } from 'lucide-react';
+import {
+  Lock,
+  Mail,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  ShieldCheck,
+  KeyRound,
+  ArrowLeft,
+  Cloud,
+  CalendarDays,
+  Images,
+} from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useTranslation } from 'react-i18next';
 
 import { Button, Input, Card, ReCaptcha, PoweredBy } from '../../components/common';
 import { useAdminAuth } from '../../contexts';
 import { authService } from '../../services/auth.service';
-import { passkeyService } from '../../services/passkey.service';
-import { isPasskeySupported, passkeyErrorKind } from '../../utils/webauthn';
 import { isMfaChallenge } from '../../types';
-import { setupService } from '../../services/setup.service';
 import { usePublicSettings } from '../../hooks/usePublicSettings';
 import { useAdminDarkMode } from '../../contexts/AdminDarkModeContext';
 import { resolveLoginLogoClasses } from '../../utils/loginLogoSize';
-import { buildResourceUrl } from '../../utils/url';
-import { api } from '../../config/api';
 import { takeRestoreRedirect, RESTORE_RESULT_PATH } from '../../utils/restoreRelogin';
 import { getEpixSupabase } from '../../epix/lib/supabase';
 import { pickThemedLogo } from '../../utils/themedLogo';
+
+const PHOTOGRAPHER_FEATURES = [
+  {
+    icon: Images,
+    title: 'Galleries & client delivery',
+    copy: 'Publish, share and deliver every shoot from one dashboard.',
+  },
+  {
+    icon: CalendarDays,
+    title: 'Bookings, packages & payments',
+    copy: 'Keep enquiries, schedules and M-Pesa records in sync.',
+  },
+  {
+    icon: Cloud,
+    title: 'Cloud storage plan',
+    copy: 'See your assigned storage tier and live usage at a glance.',
+  },
+];
 
 export const AdminLoginPage: React.FC = () => {
   const { t } = useTranslation();
@@ -28,7 +52,7 @@ export const AdminLoginPage: React.FC = () => {
   // Decided once per sign-in: takeRestoreRedirect() consumes the marker's
   // redirect, and a repeated render must not read it as already used.
   const restoreRedirect = useRef<boolean | null>(null);
-  
+
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -40,32 +64,19 @@ export const AdminLoginPage: React.FC = () => {
   const [loginSuccess, setLoginSuccess] = useState(false);
   const [recaptchaToken, setRecaptchaToken] = useState<string | null>(null);
 
-  // Two-step MFA challenge state (issue #738). When the first step returns
-  // { mfaRequired, mfaToken } we swap the form to a code entry step.
+  // Optional PicPeak MFA challenge. Photographers normally go straight from
+  // their Supabase session into the dashboard; this step only appears when a
+  // migrated account already has an authenticator enrolled.
   const [step, setStep] = useState<'credentials' | 'mfa'>('credentials');
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [mfaCode, setMfaCode] = useState('');
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
   const [mfaError, setMfaError] = useState<string | null>(null);
-  // Passkeys (issue 1733): offered for a passwordless sign-in and, when the
-  // account has one, in place of the code at the second step.
-  const [mfaPasskeyAvailable, setMfaPasskeyAvailable] = useState(false);
-  const [isPasskeyLoading, setIsPasskeyLoading] = useState(false);
 
   const { data: settingsData } = usePublicSettings();
-  // Only where a passkey can work: this browser supports them and the page
-  // is open on the address they are bound to.
-  const passkeyOffered = isPasskeySupported()
-    && !!settingsData?.passkey_origin
-    && settingsData.passkey_origin === window.location.origin;
   const { isDark } = useAdminDarkMode();
 
   const companyName = settingsData?.branding_company_name?.trim() || 'Epix';
-  // Theme-aware logo: the login page honours the admin dark-mode preference
-  // (and any branding_force_color_mode). NOTE the frame nuance — a framed
-  // logo sits on a fixed cream plate (see render), so the light (dark-ink)
-  // logo always reads there; only the frameless logo sits on the themed
-  // (possibly dark) page background and needs the dark variant.
   const lightLogo = settingsData?.branding_logo_url?.trim();
   const darkLogo = settingsData?.branding_logo_url_dark?.trim();
   const loginFrameEnabled = settingsData?.branding_login_logo_frame_enabled !== false;
@@ -79,28 +90,6 @@ export const AdminLoginPage: React.FC = () => {
       toast.info(t('adminLogin.sessionExpired'));
     }
   }, [searchParams, t]);
-
-  // SSO callback failures land here as ?sso_error=<key> (#798) — surface a
-  // translated message instead of a silent bounce back to the form.
-  useEffect(() => {
-    const ssoError = searchParams.get('sso_error');
-    if (!ssoError) return;
-    const known = ['config', 'state', 'idp', 'inactive', 'not_provisioned', 'no_email', 'no_role',
-      'email_unverified', 'email_ambiguous'];
-    const key = known.includes(ssoError) ? ssoError : 'idp';
-    toast.error(t(`adminLogin.ssoErrors.${key}`));
-  }, [searchParams, t]);
-
-  // Fresh instance with no admin yet → send to first-run setup.
-  const { data: setupStatus } = useQuery({
-    queryKey: ['setup-status'],
-    queryFn: setupService.getSetupStatus,
-    retry: false,
-    staleTime: Infinity,
-  });
-  if (setupStatus?.needsAdmin) {
-    return <Navigate to="/setup" replace />;
-  }
 
   // Redirect if already authenticated or login successful. A restore started
   // in this tab signed the admin out; take them back to its result (once).
@@ -139,72 +128,40 @@ export const AdminLoginPage: React.FC = () => {
     setIsLoading(true);
     setErrors({});
 
-    const directLogin = async () => {
-      try {
-        const response = await authService.adminLogin({
-          email: formData.email.trim(),
-          password: formData.password,
-          recaptchaToken,
-          rememberMe,
-        });
-        if (isMfaChallenge(response)) {
-          setMfaToken(response.mfaToken);
-          setMfaPasskeyAvailable(response.passkeyAvailable === true);
-          setMfaCode('');
-          setUseRecoveryCode(false);
-          setMfaError(null);
-          setStep('mfa');
-          return;
-        }
-        login(response.user);
-        toast.success(t('adminLogin.loginSuccess'));
-        setLoginSuccess(true);
-      } catch (error: any) {
-        const responseError = error.response?.data?.error;
-        if (error.code === 'ERR_NETWORK' || error.code === 'ERR_CONNECTION_RESET') {
-          try {
-            const sessionResponse = await api.get<{ valid: boolean; type: string }>('/auth/session');
-            if (sessionResponse.data?.valid && sessionResponse.data.type === 'admin') {
-              setLoginSuccess(true);
-              return;
-            }
-          } catch {
-            // Surface the original network error below.
-          }
-          toast.error(t('adminLogin.networkError'));
-        } else if (error.response?.status === 429) {
-          toast.error(t('adminLogin.tooManyAttempts'));
-        } else if (
-          error.response?.status === 401
-          || (error.status === 400 && /invalid login credentials/i.test(error.message || ''))
-        ) {
-          setErrors({ form: t('adminLogin.invalidCredentials') });
-        } else if (typeof responseError === 'string') {
-          setErrors({ form: `${responseError}` });
-        } else if (error instanceof Error) {
-          setErrors({ form: `${error.message}` });
-        } else {
-          toast.error(t('adminLogin.generalError'));
-        }
-      }
-    };
-
+    let supabase: ReturnType<typeof getEpixSupabase> | null = null;
     try {
-      const supabase = getEpixSupabase();
+      supabase = getEpixSupabase();
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
         email: formData.email.trim(),
         password: formData.password,
-        options: recaptchaToken ? { captchaToken: recaptchaToken } : undefined
+        options: recaptchaToken ? { captchaToken: recaptchaToken } : undefined,
       });
-      if (signInError) throw signInError;
+
+      if (signInError) {
+        const status = (signInError as { status?: number }).status;
+        const message = signInError.message || '';
+        if (status === 400 || /invalid login credentials/i.test(message)) {
+          setErrors({ form: t('adminLogin.invalidCredentials') });
+        } else if (/email not confirmed/i.test(message)) {
+          setErrors({
+            form: t(
+              'adminLogin.emailNotConfirmed',
+              'Please confirm your email address, then sign in again.'
+            ),
+          });
+        } else {
+          setErrors({ form: message || t('adminLogin.generalError') });
+        }
+        return;
+      }
+
       if (!data.session?.access_token) {
-        throw new Error('Supabase sign-in did not return an access token.');
+        throw new Error('Sign-in did not return a session.');
       }
 
       const response = await authService.adminLoginWithSupabase(data.session.access_token, rememberMe);
       if (isMfaChallenge(response)) {
         setMfaToken(response.mfaToken);
-        setMfaPasskeyAvailable(response.passkeyAvailable === true);
         setMfaCode('');
         setUseRecoveryCode(false);
         setMfaError(null);
@@ -214,8 +171,35 @@ export const AdminLoginPage: React.FC = () => {
       login(response.user);
       toast.success(t('adminLogin.loginSuccess'));
       setLoginSuccess(true);
-    } catch (supabaseError: any) {
-      await directLogin();
+    } catch (error: any) {
+      // Never leave a stray Supabase session behind when the dashboard
+      // exchange fails (for example a client account, not a photographer).
+      if (supabase) {
+        try {
+          await supabase.auth.signOut();
+        } catch {
+          // Best effort only; the server-side error is shown below.
+        }
+      }
+      const status = error?.response?.status;
+      const serverError = error?.response?.data?.error;
+      if (error?.code === 'ERR_NETWORK' || error?.code === 'ERR_CONNECTION_RESET') {
+        setErrors({ form: t('adminLogin.networkError') });
+      } else if (status === 429) {
+        setErrors({ form: t('adminLogin.tooManyAttempts') });
+      } else if (status === 403 || status === 401) {
+        setErrors({
+          form: typeof serverError === 'string' && serverError
+            ? serverError
+            : t('adminLogin.photographerOnly', 'This account does not have photographer access.'),
+        });
+      } else if (typeof serverError === 'string' && serverError) {
+        setErrors({ form: serverError });
+      } else if (error instanceof Error) {
+        setErrors({ form: error.message });
+      } else {
+        setErrors({ form: t('adminLogin.generalError') });
+      }
     } finally {
       setIsLoading(false);
     }
@@ -223,7 +207,6 @@ export const AdminLoginPage: React.FC = () => {
 
   const handleInputChange = (field: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData(prev => ({ ...prev, [field]: e.target.value }));
-    // Clear error when user starts typing
     if (errors[field]) {
       setErrors(prev => ({ ...prev, [field]: '' }));
     }
@@ -232,47 +215,9 @@ export const AdminLoginPage: React.FC = () => {
   const backToCredentials = () => {
     setStep('credentials');
     setMfaToken(null);
-    setMfaPasskeyAvailable(false);
     setMfaCode('');
     setMfaError(null);
     setUseRecoveryCode(false);
-  };
-
-  // One handler for both uses; `secondFactor` decides where the error shows
-  // and whether the mfa_pending token rides along.
-  const handlePasskeyLogin = async (secondFactor: boolean) => {
-    toast.dismiss();
-    const showError = (message: string) =>
-      (secondFactor ? setMfaError(message) : setErrors({ form: message }));
-    setIsPasskeyLoading(true);
-    setErrors({});
-    setMfaError(null);
-    try {
-      const response = await passkeyService.login(
-        secondFactor ? { mfaToken } : { rememberMe }
-      );
-      login(response.user);
-      toast.success(t('adminLogin.loginSuccess'));
-      setLoginSuccess(true);
-    } catch (error: any) {
-      const kind = passkeyErrorKind(error);
-      const data = error.response?.data;
-      if (kind) {
-        showError(t(`adminLogin.passkey.${kind === 'cancelled' ? 'cancelled' : 'unsupported'}`));
-      } else if (error.response?.status === 429) {
-        toast.error(t('adminLogin.tooManyAttempts'));
-      } else if (error.response?.status === 423) {
-        toast.error(t('adminLogin.mfa.locked'));
-        if (secondFactor) backToCredentials();
-      } else if (data?.code === 'MFA_SESSION_EXPIRED') {
-        toast.info(t('adminLogin.mfa.sessionExpired'));
-        backToCredentials();
-      } else {
-        showError(t('adminLogin.passkey.failed'));
-      }
-    } finally {
-      setIsPasskeyLoading(false);
-    }
   };
 
   const handleMfaSubmit = async (e: React.FormEvent) => {
@@ -285,7 +230,6 @@ export const AdminLoginPage: React.FC = () => {
       return;
     }
     if (!mfaToken) {
-      // Token lost somehow — restart the flow.
       toast.info(t('adminLogin.mfa.sessionExpired'));
       backToCredentials();
       return;
@@ -324,306 +268,327 @@ export const AdminLoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4" style={{ backgroundColor: 'var(--color-background, #fafafa)' }}>
-      <div className="w-full max-w-md">
-        {/* Logo/Header — frame visibility and size are admin-controllable
-            via Branding → "Login pages logo" settings. Both knobs apply
-            to /admin/login and /customer/login exclusively. */}
-        <div className="text-center mb-8">
-          {(() => {
-            const cls = resolveLoginLogoClasses(settingsData?.branding_login_logo_size);
-            const showFrame = settingsData?.branding_login_logo_frame_enabled !== false;
-            return showFrame ? (
-              <div
-                className={`${cls.frameOuter} mx-auto mb-6 rounded-2xl flex items-center justify-center`}
-                style={{ backgroundColor: '#eee6d2' }}
-              >
+    <div
+      className="min-h-screen flex"
+      style={{ backgroundColor: 'var(--color-background, #fafafa)' }}
+    >
+      {/* Photographer-side story panel (desktop) */}
+      <aside
+        className="relative hidden lg:flex lg:w-[46%] xl:w-1/2 flex-col justify-between overflow-hidden p-10 xl:p-14 text-white"
+        style={{
+          background: 'linear-gradient(145deg, #0b0b14 0%, #171528 55%, #221a10 100%)',
+        }}
+      >
+        <div
+          aria-hidden="true"
+          className="absolute -top-24 -right-24 h-72 w-72 rounded-full blur-3xl"
+          style={{ background: 'rgba(212, 175, 55, 0.18)' }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute -bottom-28 -left-20 h-80 w-80 rounded-full blur-3xl"
+          style={{ background: 'rgba(99, 102, 241, 0.16)' }}
+        />
+
+        <div className="relative z-10 max-w-lg">
+          <div
+            className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em]"
+            style={{
+              color: '#f0d060',
+              background: 'rgba(212, 175, 55, 0.10)',
+              border: '1px solid rgba(212, 175, 55, 0.25)',
+            }}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            {t('adminLogin.photographerBadge', 'Photographer portal')}
+          </div>
+
+          <h2 className="mt-6 text-4xl xl:text-5xl font-black leading-[1.08] tracking-tight">
+            {t(
+              'adminLogin.photographerHeadline',
+              'Your studio, galleries and cloud storage in one place.'
+            )}
+          </h2>
+          <p className="mt-5 text-base leading-relaxed text-white/60">
+            {t(
+              'adminLogin.photographerLead',
+              'Sign in with the same Epix photographer account you use in the mobile app.'
+            )}
+          </p>
+
+          <ul className="mt-10 space-y-5">
+            {PHOTOGRAPHER_FEATURES.map((feature) => {
+              const Icon = feature.icon;
+              return (
+                <li key={feature.title} className="flex items-start gap-4">
+                  <span
+                    className="mt-0.5 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl"
+                    style={{
+                      color: '#f0d060',
+                      background: 'rgba(255, 255, 255, 0.06)',
+                      border: '1px solid rgba(255, 255, 255, 0.08)',
+                    }}
+                  >
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <span>
+                    <span className="block text-sm font-semibold text-white">
+                      {feature.title}
+                    </span>
+                    <span className="mt-1 block text-sm leading-relaxed text-white/50">
+                      {feature.copy}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        <p className="relative z-10 text-xs text-white/35">
+          {companyName} &middot; {t('adminLogin.photographerAccountNote', 'One account for web and mobile')}
+        </p>
+      </aside>
+
+      {/* Sign-in form */}
+      <main className="flex flex-1 items-center justify-center p-4 sm:p-8">
+        <div className="w-full max-w-md">
+          <div className="text-center mb-8">
+            {(() => {
+              const cls = resolveLoginLogoClasses(settingsData?.branding_login_logo_size);
+              const showFrame = settingsData?.branding_login_logo_frame_enabled !== false;
+              return showFrame ? (
+                <div
+                  className={`${cls.frameOuter} mx-auto mb-6 rounded-2xl flex items-center justify-center`}
+                  style={{ backgroundColor: '#eee6d2' }}
+                >
+                  <img
+                    src={resolvedLogoUrl}
+                    alt={companyName}
+                    className={`${cls.frameInner} object-contain`}
+                  />
+                </div>
+              ) : (
                 <img
                   src={resolvedLogoUrl}
                   alt={companyName}
-                  className={`${cls.frameInner} object-contain`}
+                  className={`${cls.bare} object-contain mx-auto mb-6`}
                 />
-              </div>
-            ) : (
-              <img
-                src={resolvedLogoUrl}
-                alt={companyName}
-                className={`${cls.bare} object-contain mx-auto mb-6`}
-              />
-            );
-          })()}
-          <h1 className="text-3xl font-bold" style={{ color: 'var(--color-text, #171717)' }}>{t('adminLogin.title')}</h1>
-          <p className="mt-2" style={{ color: 'var(--color-text, #171717)', opacity: 0.7 }}>{t('adminLogin.subtitle')}</p>
-        </div>
-
-        {/* Login Form */}
-        <Card padding="lg">
-          {step === 'credentials' && settingsData?.oidc_enabled === true && settingsData?.oidc_local_login_disabled === true ? (
-          <div className="space-y-6">
-            <p className="text-sm text-center text-neutral-600">
-              {t('adminLogin.ssoOnlyHint', 'This instance requires its configured identity provider.')}
-            </p>
-            <Button
-              type="button"
-              variant="primary"
-              size="lg"
-              className="w-full"
-              leftIcon={<KeyRound className="w-4 h-4" />}
-              onClick={() => { window.location.href = buildResourceUrl('/api/auth/admin/sso/login'); }}
+              );
+            })()}
+            <div
+              className="mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] lg:hidden"
+              style={{
+                color: 'var(--color-accent-dark, #8a6d1f)',
+                background: 'rgba(212, 175, 55, 0.10)',
+              }}
             >
-              {settingsData.oidc_button_label?.trim() || t('adminLogin.ssoSignIn', 'Sign in with SSO')}
-            </Button>
-          </div>
-          ) : step === 'credentials' ? (
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Form Error */}
-            {errors.form && (
-              <div className="bg-danger-soft border border-danger-line rounded-lg p-4 flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-danger-text flex-shrink-0 mt-0.5" />
-                <p className="text-sm text-danger-text">{errors.form}</p>
-              </div>
-            )}
-
-            {/* Email Field */}
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-neutral-700 mb-1">
-                {t('adminLogin.emailLabel')}
-              </label>
-              <Input
-                id="email"
-                type="email"
-                value={formData.email}
-                onChange={handleInputChange('email')}
-                error={errors.email}
-                placeholder={t('adminLogin.emailPlaceholder')}
-                leftIcon={<Mail className="w-5 h-5 text-neutral-400" />}
-                autoComplete="email"
-                autoFocus
-              />
+              <Cloud className="h-3.5 w-3.5" />
+              {t('adminLogin.photographerBadge', 'Photographer portal')}
             </div>
+            <h1
+              className="text-3xl font-bold tracking-tight"
+              style={{ color: 'var(--color-text, #171717)' }}
+            >
+              {t('adminLogin.photographerTitle', 'Photographer Sign In')}
+            </h1>
+            <p
+              className="mt-2 text-sm leading-relaxed"
+              style={{ color: 'var(--color-text, #171717)', opacity: 0.65 }}
+            >
+              {t(
+                'adminLogin.photographerSubtitle',
+                'Use your Epix photographer email and password. No server setup token is needed.'
+              )}
+            </p>
+          </div>
 
-            {/* Password Field */}
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-neutral-700 mb-1">
-                {t('adminLogin.passwordLabel')}
-              </label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={formData.password}
-                  onChange={handleInputChange('password')}
-                  error={errors.password}
-                  placeholder={t('adminLogin.passwordPlaceholder')}
-                  leftIcon={<Lock className="w-5 h-5 text-neutral-400" />}
-                  autoComplete="current-password"
+          <Card padding="lg">
+            {step === 'credentials' ? (
+              <form onSubmit={handleSubmit} className="space-y-6">
+                {errors.form && (
+                  <div className="bg-danger-soft border border-danger-line rounded-lg p-4 flex items-start gap-3">
+                    <AlertCircle className="w-5 h-5 text-danger-text flex-shrink-0 mt-0.5" />
+                    <p className="text-sm text-danger-text">{errors.form}</p>
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="email" className="block text-sm font-medium text-neutral-700 mb-1">
+                    {t('adminLogin.emailLabel')}
+                  </label>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={formData.email}
+                    onChange={handleInputChange('email')}
+                    error={errors.email}
+                    placeholder={t('adminLogin.emailPlaceholder')}
+                    leftIcon={<Mail className="w-5 h-5 text-neutral-400" />}
+                    autoComplete="email"
+                    autoFocus
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="password" className="block text-sm font-medium text-neutral-700 mb-1">
+                    {t('adminLogin.passwordLabel')}
+                  </label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={formData.password}
+                      onChange={handleInputChange('password')}
+                      error={errors.password}
+                      placeholder={t('adminLogin.passwordPlaceholder')}
+                      leftIcon={<Lock className="w-5 h-5 text-neutral-400" />}
+                      autoComplete="current-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-3 text-neutral-400 hover:text-neutral-600 transition-colors"
+                      tabIndex={-1}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-5 h-5" />
+                      ) : (
+                        <Eye className="w-5 h-5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="w-4 h-4 text-accent border-neutral-300 rounded focus:ring-accent"
+                    />
+                    <span className="ml-2 text-sm text-neutral-700">{t('adminLogin.rememberMe')}</span>
+                  </label>
+                </div>
+
+                <ReCaptcha
+                  onChange={setRecaptchaToken}
+                  onExpired={() => setRecaptchaToken(null)}
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-3 text-neutral-400 hover:text-neutral-600 transition-colors"
-                  tabIndex={-1}
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  isLoading={isLoading}
+                  className="w-full"
                 >
-                  {showPassword ? (
-                    <EyeOff className="w-5 h-5" />
-                  ) : (
-                    <Eye className="w-5 h-5" />
+                  {t('adminLogin.signIn')}
+                </Button>
+
+                <p className="text-center text-xs leading-relaxed text-neutral-500">
+                  {t(
+                    'adminLogin.photographerAccountHint',
+                    'Your account is managed in the Epix photographer app. Use those credentials here.'
                   )}
-                </button>
-              </div>
-            </div>
+                </p>
+              </form>
+            ) : (
+              <form onSubmit={handleMfaSubmit} className="space-y-6">
+                <div className="text-center">
+                  <div className="mx-auto mb-3 w-12 h-12 rounded-full flex items-center justify-center bg-accent-soft">
+                    <ShieldCheck className="w-6 h-6" style={{ color: 'var(--color-accent-dark)' }} />
+                  </div>
+                  <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text, #171717)' }}>
+                    {t('adminLogin.mfa.title')}
+                  </h2>
+                  <p className="mt-1 text-sm" style={{ color: 'var(--color-text, #171717)', opacity: 0.7 }}>
+                    {useRecoveryCode ? t('adminLogin.mfa.recoverySubtitle') : t('adminLogin.mfa.subtitle')}
+                  </p>
+                </div>
 
-            {/* Remember Me */}
-            <div className="flex items-center justify-between">
-              <label className="flex items-center">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 text-accent border-neutral-300 rounded focus:ring-accent"
-                />
-                <span className="ml-2 text-sm text-neutral-700">{t('adminLogin.rememberMe')}</span>
-              </label>
-            </div>
+                {mfaError && (
+                  <div className="bg-danger-soft border border-danger-line rounded-lg p-4 flex items-start gap-3">
+                    <AlertCircle className="w-5 h-5 text-danger-text flex-shrink-0 mt-0.5" />
+                    <p className="text-sm text-danger-text">{mfaError}</p>
+                  </div>
+                )}
 
-            {/* reCAPTCHA */}
-            <ReCaptcha
-              onChange={setRecaptchaToken}
-              onExpired={() => setRecaptchaToken(null)}
-            />
+                <div>
+                  <label htmlFor="mfa-code" className="block text-sm font-medium text-neutral-700 mb-1">
+                    {useRecoveryCode ? t('adminLogin.mfa.recoveryCodeLabel') : t('adminLogin.mfa.codeLabel')}
+                  </label>
+                  <Input
+                    id="mfa-code"
+                    type="text"
+                    value={mfaCode}
+                    onChange={(e) => {
+                      setMfaCode(e.target.value);
+                      if (mfaError) setMfaError(null);
+                    }}
+                    placeholder={useRecoveryCode ? t('adminLogin.mfa.recoveryCodePlaceholder') : t('adminLogin.mfa.codePlaceholder')}
+                    leftIcon={<KeyRound className="w-5 h-5 text-neutral-400" />}
+                    inputMode={useRecoveryCode ? 'text' : 'numeric'}
+                    autoComplete="one-time-code"
+                    autoFocus
+                  />
+                </div>
 
-            {/* Submit Button */}
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              isLoading={isLoading}
-              className="w-full"
-            >
-              {t('adminLogin.signIn')}
-            </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  isLoading={isLoading}
+                  className="w-full"
+                >
+                  {t('adminLogin.mfa.verify')}
+                </Button>
 
-            {/* SSO (#798): plain navigation — the backend route redirects to
-                the IdP; the callback sets the same admin cookie as the local
-                login and lands on the dashboard. */}
-            {(settingsData?.oidc_enabled === true || passkeyOffered) && (
-              <div className="flex items-center gap-3">
-                <div className="flex-1 border-t border-neutral-200" />
-                <span className="text-xs uppercase tracking-wide text-neutral-400">
-                  {t('adminLogin.ssoDivider', 'or')}
-                </span>
-                <div className="flex-1 border-t border-neutral-200" />
-              </div>
+                <div className="flex items-center justify-between text-sm">
+                  <button
+                    type="button"
+                    onClick={backToCredentials}
+                    className="inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-700 transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    {t('adminLogin.mfa.back')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseRecoveryCode((v) => !v);
+                      setMfaCode('');
+                      setMfaError(null);
+                    }}
+                    className="hover:underline"
+                    style={{ color: 'var(--color-accent-dark)' }}
+                  >
+                    {useRecoveryCode ? t('adminLogin.mfa.useAuthenticator') : t('adminLogin.mfa.useRecoveryCode')}
+                  </button>
+                </div>
+              </form>
             )}
-            {passkeyOffered && (
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                className="w-full"
-                leftIcon={<Fingerprint className="w-4 h-4" />}
-                isLoading={isPasskeyLoading}
-                onClick={() => handlePasskeyLogin(false)}
-              >
-                {t('adminLogin.passkey.signIn')}
-              </Button>
-            )}
-            {settingsData?.oidc_enabled === true && (
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                className="w-full"
-                leftIcon={<KeyRound className="w-4 h-4" />}
-                // buildResourceUrl respects an absolute VITE_API_URL, so
-                // split-origin deployments start the flow on the API host
-                // (where the state cookie must live) instead of 404ing on
-                // the frontend origin.
-                onClick={() => { window.location.href = buildResourceUrl('/api/auth/admin/sso/login'); }}
-              >
-                {settingsData.oidc_button_label?.trim() || t('adminLogin.ssoSignIn', 'Sign in with SSO')}
-              </Button>
-            )}
-          </form>
-          ) : (
-          <form onSubmit={handleMfaSubmit} className="space-y-6">
-            <div className="text-center">
-              <div className="mx-auto mb-3 w-12 h-12 rounded-full flex items-center justify-center bg-accent-soft">
-                <ShieldCheck className="w-6 h-6" style={{ color: 'var(--color-accent-dark)' }} />
-              </div>
-              <h2 className="text-lg font-semibold" style={{ color: 'var(--color-text, #171717)' }}>
-                {t('adminLogin.mfa.title')}
-              </h2>
-              <p className="mt-1 text-sm" style={{ color: 'var(--color-text, #171717)', opacity: 0.7 }}>
-                {useRecoveryCode ? t('adminLogin.mfa.recoverySubtitle') : t('adminLogin.mfa.subtitle')}
+          </Card>
+
+          <div className="text-center mt-8">
+            {settingsData?.branding_support_email && (
+              <p className="text-sm" style={{ color: 'var(--color-text, #171717)', opacity: 0.7 }}>
+                {t('adminLogin.needHelp')}{' '}
+                <a
+                  href={`mailto:${settingsData.branding_support_email}`}
+                  className="hover:underline"
+                  style={{ color: 'var(--color-accent-dark)' }}
+                >
+                  {settingsData.branding_support_email}
+                </a>
               </p>
-            </div>
-
-            {mfaError && (
-              <div className="bg-danger-soft border border-danger-line rounded-lg p-4 flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-danger-text flex-shrink-0 mt-0.5" />
-                <p className="text-sm text-danger-text">{mfaError}</p>
-              </div>
             )}
-
-            <div>
-              <label htmlFor="mfa-code" className="block text-sm font-medium text-neutral-700 mb-1">
-                {useRecoveryCode ? t('adminLogin.mfa.recoveryCodeLabel') : t('adminLogin.mfa.codeLabel')}
-              </label>
-              <Input
-                id="mfa-code"
-                type="text"
-                value={mfaCode}
-                onChange={(e) => {
-                  setMfaCode(e.target.value);
-                  if (mfaError) setMfaError(null);
-                }}
-                placeholder={useRecoveryCode ? t('adminLogin.mfa.recoveryCodePlaceholder') : t('adminLogin.mfa.codePlaceholder')}
-                leftIcon={<KeyRound className="w-5 h-5 text-neutral-400" />}
-                inputMode={useRecoveryCode ? 'text' : 'numeric'}
-                autoComplete="one-time-code"
-                autoFocus
-              />
-            </div>
-
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              isLoading={isLoading}
-              className="w-full"
-            >
-              {t('adminLogin.mfa.verify')}
-            </Button>
-
-            {mfaPasskeyAvailable && passkeyOffered && (
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                className="w-full"
-                leftIcon={<Fingerprint className="w-4 h-4" />}
-                isLoading={isPasskeyLoading}
-                onClick={() => handlePasskeyLogin(true)}
-              >
-                {t('adminLogin.passkey.useInstead')}
-              </Button>
-            )}
-
-            <div className="flex items-center justify-between text-sm">
-              <button
-                type="button"
-                onClick={backToCredentials}
-                className="inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-700 transition-colors"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                {t('adminLogin.mfa.back')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setUseRecoveryCode((v) => !v);
-                  setMfaCode('');
-                  setMfaError(null);
-                }}
-                className="hover:underline"
-                style={{ color: 'var(--color-accent-dark)' }}
-              >
-                {useRecoveryCode ? t('adminLogin.mfa.useAuthenticator') : t('adminLogin.mfa.useRecoveryCode')}
-              </button>
-            </div>
-          </form>
-          )}
-        </Card>
-
-        {/* Footer. The support line only renders once Branding has a
-            support email — publicSettings returns '' until then, and a
-            placeholder address would send visitors nowhere. */}
-        <div className="text-center mt-8">
-          {settingsData?.branding_support_email && (
-            <p className="text-sm" style={{ color: 'var(--color-text, #171717)', opacity: 0.7 }}>
-              {t('adminLogin.needHelp')}{' '}
-              <a
-                href={`mailto:${settingsData.branding_support_email}`}
-                className="hover:underline"
-                style={{ color: 'var(--color-accent-dark)' }}
-              >
-                {settingsData.branding_support_email}
-              </a>
-            </p>
-          )}
-          <PoweredBy className="text-xs mt-2" style={{ color: 'var(--color-text, #171717)', opacity: 0.5 }} />
-        </div>
-
-        {/* Development Hint */}
-        {import.meta.env.DEV && (
-          <div className="mt-6 p-4 bg-info-soft border border-info-line rounded-lg">
-            <p className="text-sm text-info-text text-center">
-              {t('adminLogin.devModeHint')}
-            </p>
+            <PoweredBy className="text-xs mt-2" style={{ color: 'var(--color-text, #171717)', opacity: 0.5 }} />
           </div>
-        )}
-      </div>
+        </div>
+      </main>
     </div>
   );
 };

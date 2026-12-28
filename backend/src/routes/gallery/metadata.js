@@ -277,6 +277,8 @@ router.get('/:slug/info', noStoreCache, async (req, res) => {
     // 2550); the login page shows it before the visitor is let in. The
     // welcome message's stay behind the login, as the message does.
     const textTranslations = await publicTranslationsFor(event);
+    const unlockState = event.unlock_state || 'free';
+    const photoCount = await db('photos').where({ event_id: event.id }).count('id as count').first();
     res.json({
       event_name: event.event_name,
       ...languageSettingsOf(event),
@@ -294,6 +296,10 @@ router.get('/:slug/info', noStoreCache, async (req, res) => {
       photo_price: event.photo_price != null ? Number(event.photo_price) : null,
       purchase_access_days: Number(event.purchase_access_days || 30),
       allow_user_uploads: isTrue(event.allow_user_uploads),
+      unlock_state: unlockState,
+      unlock_price_amount: event.unlock_price_amount != null ? Number(event.unlock_price_amount) : null,
+      unlock_currency: event.unlock_currency || 'KES',
+      photo_count: Number(photoCount?.count || 0),
       // Reveal mode (#838): effective hidden state (computed, time-exact) so
       // the landing page can hint at the reveal before login too.
       hidden_until_reveal: isGalleryHidden(event),

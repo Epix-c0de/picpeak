@@ -7,7 +7,7 @@ const { resolveSqliteFilename } = require('./src/utils/sqlitePath');
 // The development and production blocks used to carry different host/user/
 // database defaults, so a process that probed or migrated against one could
 // hand over to a process that opened another.
-const { pgConnectionFromEnv, pgSslFromEnv } = require('./src/utils/pgConnection');
+const { pgConnectionFromEnv, pgSslFromEnv, pgSearchPathFromEnv } = require('./src/utils/pgConnection');
 
 const sqliteConnection = (filenameEnv) => ({
   filename: resolveSqliteFilename(filenameEnv)
@@ -31,6 +31,7 @@ const config = {
     connection: process.env.DATABASE_CLIENT === 'pg' ? pgConnectionFromEnv() : {
       filename: resolveSqliteFilename(process.env.DATABASE_PATH || './data/photo_sharing.db')
     },
+    ...(process.env.DATABASE_CLIENT === 'pg' ? { searchPath: pgSearchPathFromEnv() } : {}),
     useNullAsDefault: process.env.DATABASE_CLIENT !== 'pg',
     migrations: {
       directory: './migrations'
@@ -48,6 +49,7 @@ const config = {
       ...baseSqliteConfig,
       client,
       useNullAsDefault: !isPostgres,
+      ...(isPostgres ? { searchPath: pgSearchPathFromEnv() } : {}),
       connection: isPostgres
         ? {
             host: process.env.DB_HOST || 'localhost',
@@ -76,6 +78,7 @@ const config = {
       : {
           filename: resolveSqliteFilename(process.env.DATABASE_PATH || './data/photo_sharing.db')
         },
+    ...((process.env.DATABASE_CLIENT || 'pg') === 'pg' ? { searchPath: pgSearchPathFromEnv() } : {}),
     useNullAsDefault: (process.env.DATABASE_CLIENT || 'pg') !== 'pg',
     pool: (process.env.DATABASE_CLIENT || 'pg') === 'pg'
       ? {

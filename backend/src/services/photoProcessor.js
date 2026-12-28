@@ -615,6 +615,7 @@ async function queueFilesForProcessing(files, options = {}) {
         filename: file?.originalname || 'unknown',
         error: err.message,
         ...(err.code === 'PHOTO_CAP_REACHED' ? { code: err.code, limit: photoCap } : {}),
+        ...(err.code === 'STORAGE_QUOTA_EXCEEDED' ? { code: err.code, storage: err.details || undefined } : {}),
         ...describeImageError(err),
       });
     } finally {

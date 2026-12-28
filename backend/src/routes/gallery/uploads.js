@@ -310,6 +310,11 @@ async function acceptGuestFiles(req, res, { eventId, credit, photoCap, uploadRes
       && result.errors.every((e) => e.code === 'PHOTO_CAP_REACHED')) {
       return res.status(409).json(photoCapError(photoCap));
     }
+    // The gallery owner's storage quota is full: refuse the upload plainly.
+    if (result.photos.length === 0 && result.errors.length > 0
+      && result.errors.every((e) => e.code === 'STORAGE_QUOTA_EXCEEDED')) {
+      return res.status(413).json({ error: result.errors[0].error, code: 'STORAGE_QUOTA_EXCEEDED' });
+    }
 
     res.status(202).json({
       message: 'Photos queued for processing',

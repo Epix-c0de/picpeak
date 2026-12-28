@@ -860,6 +860,8 @@ app.use('/api/setup', setupRoutes); // public first-run bootstrap (self-closes a
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', require('./src/middleware/productUsage').productUsage);
 app.use('/api/admin/usage', require('./src/routes/adminUsage'));
+app.use('/api/admin/storage', require('./src/routes/adminStorage'));
+app.use('/api/admin/gallery-unlock', require('./src/routes/adminGalleryUnlock'));
 app.use('/api/admin/external-media', require('./src/routes/adminExternalMedia'));
 // Gallery routes - main routes first, then feedback routes
 app.use('/api/gallery', galleryRoutes);
@@ -1000,6 +1002,7 @@ app.use('/api/public/contract-signing', require('./src/routes/publicContractSign
 app.use('/api/public/transfer', require('./src/routes/publicTransfer'));
 app.use('/api/public/transfer-upload', require('./src/routes/publicTransferUpload'));
 app.use('/api/public/payment-check', require('./src/routes/publicPaymentCheck'));
+app.use('/api/public/galleries', require('./src/routes/publicGalleryUnlock'));
 // Event code lookup for the fixed guest entry page /code (issue 2495).
 app.use('/api/public/event-code', require('./src/routes/publicEventCode'));
 // Newsletter unsubscribe (#1264). Deliberately NOT flag-gated: turning the

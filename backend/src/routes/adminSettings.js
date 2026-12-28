@@ -13,7 +13,7 @@ const { db, logActivity } = require('../database/db');
 const { formatBoolean } = require('../utils/dbCompat');
 const { adminAuth } = require('../middleware/auth');
 const { getAuthCookieDomain } = require('../utils/tokenUtils');
-const { requirePermission, userHasAnyPermission, isSuperAdminUser } = require('../middleware/permissions');
+const { requirePermission, requireSuperAdmin, userHasAnyPermission, isSuperAdminUser } = require('../middleware/permissions');
 const { ForbiddenError } = require('../utils/errors');
 const { normalizeSlideshowFit, NEW_GALLERY_PHOTO_SORTS } = require('../services/eventSettings');
 const { clearMaintenanceCache } = require('../middleware/maintenance');
@@ -2298,8 +2298,9 @@ router.put('/seo', adminAuth, requirePermission('settings.edit'), (req, res) => 
   },
 }));
 
-// Get storage info
-router.get('/storage/info', adminAuth, requirePermission('settings.view'), async (req, res) => {
+// Get storage info — superadmin only. Storage settings and backend details
+// must never be reachable by photographer accounts (403 from the API).
+router.get('/storage/info', adminAuth, requireSuperAdmin(), async (req, res) => {
   try {
     // Catalogued original bytes. Reported, but no longer as "used" (#1164) —
     // in reference mode those files are on a NAS and none of them are here.

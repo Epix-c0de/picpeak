@@ -15,6 +15,7 @@ import { useGalleryText } from '../hooks/useGalleryText';
 import { useFollowGalleryRename } from '../hooks/useFollowGalleryRename';
 import { useShowAgbLink } from '../hooks/useShowAgbLink';
 import { GalleryView } from '../components/gallery';
+import { GalleryUnlockPanel } from '../components/gallery/GalleryUnlockPanel';
 import { GallerySkeleton } from '../components/gallery/GallerySkeleton';
 import { PasswordChangeRequiredNotice } from '../components/gallery/PasswordChangeRequiredNotice';
 import { analyticsService } from '../services/analytics.service';
@@ -459,8 +460,25 @@ export const GalleryPage: React.FC = () => {
 
   // Show gallery view if authenticated
   if (isAuthenticated && event) {
-    return <GalleryView key={`${gallerySlugForView}:${isClient ? 'client' : viaCustomer ? 'customer' : 'guest'}`}
-      slug={gallerySlugForView} event={event} requiresPassword={requiresPassword} />;
+    const unlockState = (galleryInfo as any)?.unlock_state;
+    const locked = unlockState === 'unpaid' || unlockState === 'pending';
+    return (
+      <>
+        {locked && (
+          <div className="px-4 pt-4">
+            <GalleryUnlockPanel
+              slug={gallerySlugForView}
+              priceAmount={(galleryInfo as any)?.unlock_price_amount ?? null}
+              currency={(galleryInfo as any)?.unlock_currency || 'KES'}
+              photoCount={Number((galleryInfo as any)?.photo_count || 0)}
+              initialState={unlockState}
+            />
+          </div>
+        )}
+        <GalleryView key={`${gallerySlugForView}:${isClient ? 'client' : viaCustomer ? 'customer' : 'guest'}`}
+          slug={gallerySlugForView} event={event} requiresPassword={requiresPassword} />
+      </>
+    );
   }
 
   // Public gallery: auto-login is in flight (or about to fire). Show the

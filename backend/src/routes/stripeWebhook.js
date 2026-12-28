@@ -38,7 +38,8 @@ router.post('/', webhookLimiter, express.raw({ type: 'application/json', limit: 
       // therefore share the same idempotent fulfillment path.
       // Invoice payments (#2252) and booking deposits (#2440) carry their
       // own metadata / payment_intent linkage; everything else is photo sales.
-      const handled = (await require('../services/invoice/stripePayments').reconcileWebhook(event, client))
+      const handled = (await require('../services/storagePayments').reconcileWebhook(event, client))
+        || (await require('../services/invoice/stripePayments').reconcileWebhook(event, client))
         || (await require('../services/bookingDeposits').reconcileWebhook(event, client));
       if (!handled) {
         await reconcileWebhook(event, client);

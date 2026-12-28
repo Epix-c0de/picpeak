@@ -49,12 +49,42 @@ const SocialPage: React.FC = () => {
   const handleConnect = async (platform: string) => {
     setNotice('');
     try {
-      await epixSocial.connect(platform);
-      load();
+      const { url } = await epixSocial.connect(platform);
+      if (!url) throw new Error('No authorisation URL was returned.');
+      // The callback posts back into this window once the provider finishes.
+      window.open(url, 'picpeak-social-oauth', 'width=560,height=720,noopener=no');
+      setNotice('Finish the sign-in in the popup window — this page refreshes when it returns.');
     } catch (e: any) {
       setNotice(e?.response?.data?.error || 'Connection is temporarily unavailable.');
     }
   };
+
+  const handleDisconnect = async (platform: string) => {
+    setNotice('');
+    try {
+      await epixSocial.disconnect(platform);
+      await load();
+      setNotice('Disconnected.');
+    } catch (e: any) {
+      setNotice(e?.response?.data?.error || 'Failed to disconnect.');
+    }
+  };
+
+  // social-callback runs in the popup and posts its result back here.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (!data || data.type !== 'social-callback') return;
+      setNotice(
+        data.status === 'success'
+          ? `${data.platform} connected.`
+          : data.message || 'The connection was cancelled.',
+      );
+      load();
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [load]);
 
   const isConnected = (platform: string) =>
     connections.some((c) => c.platform === platform && c.is_active);
@@ -140,7 +170,7 @@ const SocialPage: React.FC = () => {
                         </a>
                       )}
                       <button
-                        onClick={() => handleConnect(p.key)}
+                        onClick={() => handleDisconnect(p.key)}
                         className="w-full rounded-lg border border-red-200 dark:border-red-900 px-3 py-2 text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
                       >
                         Disconnect

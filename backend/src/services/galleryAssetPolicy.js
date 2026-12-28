@@ -7,6 +7,7 @@ const { currentDownloadLimit, isOriginalWithheld, drawsOnQuota, clientOnlyError 
 const { ORIGINAL, resolveEventDownloadPolicy, pickRequestedResolution } = require('../utils/downloadResolutions');
 const { originalNeedsPreview } = require('../utils/rawFormats');
 const watermarkService = require('./watermarkService');
+const { galleryUnlockDenial } = require('./galleryUnlockGate');
 
 /**
  * The grant itself, before any download policy. Video playback continues
@@ -36,6 +37,10 @@ async function originalAssetDenial(req, photo = null, { display = false } = {}) 
   // An authorized admin preview inspects originals without changing the
   // viewer's download policy. Downloads themselves retain their old policy.
   if (display && grant.kind === 'admin') return null;
+  if (grant.kind !== 'admin') {
+    const locked = galleryUnlockDenial(req.event);
+    if (locked) return locked;
+  }
   if (!parseBooleanInput(req.event.allow_downloads, true)) {
     return { error: 'Downloads are disabled for this gallery' };
   }

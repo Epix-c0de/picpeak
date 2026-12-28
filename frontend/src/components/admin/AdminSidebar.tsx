@@ -27,6 +27,7 @@ import { useFeatureFlags, type FeatureKey } from '../../contexts/FeatureFlagsCon
 import { usePublicSettings } from '../../hooks/usePublicSettings';
 import { buildResourceUrl } from '../../utils/url';
 import { epixNavigationItems } from '../../epix/navigation';
+import { epixStorage } from '../../epix/lib/api';
 import {
   DEFAULT_SETTINGS_TAB,
   SETTINGS_PATH,
@@ -265,7 +266,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose, col
   const guardedClick = (e: React.MouseEvent, href: string, replace: boolean | undefined, after: () => void) =>
     guardedLinkClick(e, href, { replace, after });
   const { t } = useTranslation();
-  const { hasPermission, isLoading: permissionsLoading } = usePermissions();
+  const { hasPermission, isSuperAdmin, isLoading: permissionsLoading } = usePermissions();
 
   // Below lg the sidebar is a drawer: translated off screen while closed, so
   // it must also leave the tab order and the accessibility tree (inert), and
@@ -839,7 +840,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose, col
               })}
               {/* Feature pages — flat top-level entries styled exactly like
                   PicPeak's own nav items (no dropdowns, no separate section). */}
-              {epixNavigationItems.map((item) => {
+              {epixNavigationItems.filter((item) => !item.superAdminOnly || isSuperAdmin).map((item) => {
                 const isActive = location.pathname === item.href
                   || location.pathname.startsWith(`${item.href}/`);
                 return (
@@ -910,53 +911,76 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen, onClose, col
   );
 };
 
+
+type QuotaStatus = {
+  ready: boolean;
+  enforcement: boolean;
+  tier: { id: number; name: string; quota_bytes: number; price_cents: number; currency: string } | null;
+  quota_bytes: number;
+  used_bytes: number;
+  reserved_bytes: number;
+  usage_percent: number;
+  warning: 'none' | 'warning' | 'critical';
+  upgrades_available: boolean;
+};
+
 const StorageInfo: React.FC = () => {
   const { t } = useTranslation();
-  const { data: storageInfo } = useQuery({
-    queryKey: ['storage-info'],
-    queryFn: () => settingsService.getStorageInfo(),
-    refetchInterval: 60000 // Refresh every minute
+  const { data: status } = useQuery<QuotaStatus>({
+    queryKey: ['admin-storage-status'],
+    queryFn: () => epixStorage.status() as Promise<QuotaStatus>,
+    refetchInterval: 60000,
+    retry: 1,
   });
 
-  // Don't render anything while loading or if data failed to load
-  if (!storageInfo) {
+  if (!status || !status.ready || !status.quota_bytes) {
     return null;
   }
 
-  const limitInUse = storageInfo.storage_soft_limit || storageInfo.storage_limit || 1;
-  const usagePercent = limitInUse
-    ? Math.round((storageInfo.total_used / limitInUse) * 100)
-    : 0;
-  const isOverSoftLimit = limitInUse && storageInfo.total_used >= limitInUse;
-  const progressBarClass = isOverSoftLimit ? 'bg-danger' : 'bg-accent-dark';
-  const containerClass = isOverSoftLimit
+  const totalBytes = Math.max(Number(status.quota_bytes) || 0, 1);
+  const usedBytes = Number(status.used_bytes) || 0;
+  const rawPercent = (usedBytes / totalBytes) * 100;
+  const usagePercent = Math.round(rawPercent);
+  const isCritical = status.warning === 'critical' || rawPercent >= 100;
+  const isWarning = !isCritical && (status.warning === 'warning' || rawPercent >= 80);
+  const progressBarClass = isCritical ? 'bg-danger' : isWarning ? 'bg-warning' : 'bg-accent-dark';
+  const containerClass = isCritical
     ? 'bg-danger-soft border border-danger-line'
-    : 'bg-subtle';
-  const softLimitDisplay = settingsService.formatBytes(limitInUse);
+    : isWarning
+      ? 'bg-warning-soft border border-warning-line'
+      : 'bg-subtle';
+  const tierLabel = status.tier?.name || t('admin.storageTierFree', 'Free');
 
   return (
     <div className="p-4 border-t border-line">
-      <div className={`${containerClass} rounded-lg p-3 transition-colors duration-300`}>
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-body">{t('admin.storageUsed')}</span>
+      <Link to="/admin/storage" className={`${containerClass} block rounded-lg p-3 transition-colors duration-300 hover:opacity-90`}>
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span className="text-body font-medium">{t('admin.cloudStorage', 'Cloud Storage')}</span>
+          <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-dark">
+            {tierLabel}
+          </span>
+        </div>
+        <div className="mt-2 flex items-baseline justify-between gap-2 text-xs">
           <span className="font-medium text-heading">
-            {/* The `+` marks a floor: part of the storage root was unreadable,
-                so the real figure — and the percentage below — is higher than
-                this. Without it an EACCES subtree reads as "safely under the
-                limit" (#1164). */}
-            {settingsService.formatBytes(storageInfo.total_used)}{storageInfo.storage_partial ? '+' : ''}
+            {settingsService.formatBytes(usedBytes)}
+          </span>
+          <span className="text-soft">
+            / {settingsService.formatBytes(totalBytes)}
           </span>
         </div>
         <div className="mt-2 w-full bg-fill rounded-full h-2">
           <div
             className={`${progressBarClass} h-2 rounded-full transition-all duration-300`}
-            style={{ width: `${Math.min(usagePercent, 100)}%` }}
+            style={{ width: `${Math.min(rawPercent, 100)}%` }}
           />
         </div>
         <p className="text-xs text-soft mt-1">
-          {t('admin.storagePercent', { percent: usagePercent, limit: softLimitDisplay })}
+          {t('admin.storagePlan', '{{percent}}% of {{tier}}', {
+            percent: usagePercent,
+            tier: tierLabel,
+          })}
         </p>
-      </div>
+      </Link>
     </div>
   );
 };

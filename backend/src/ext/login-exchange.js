@@ -163,10 +163,9 @@ async function loginExchange(req, res) {
     return res.status(403).json({ error: 'Admin access required' });
   }
 
-  const admin = await db('admin_users')
+  const existing = await db('admin_users')
     .leftJoin('roles', 'roles.id', 'admin_users.role_id')
     .whereRaw('LOWER(admin_users.email) = ?', [email])
-    .where('admin_users.is_active', true)
     .first(
       'admin_users.id',
       'admin_users.username',
@@ -178,16 +177,61 @@ async function loginExchange(req, res) {
       'roles.display_name as role_display_name'
     );
 
-  if (!admin) {
-    // Staff in Supabase with no PicPeak account: refuse rather than
-    // auto-provision — account provisioning belongs to the S4 owner
-    // mapping, and silent creation would bypass onboarding.
-    logger.warn(`[bridge] login-exchange: no PicPeak admin for ${email}`);
-    return res.status(403).json({ error: 'No PicPeak admin account for this user' });
+  if (existing && !existing.is_active) {
+    logger.warn(`[epix] login-exchange: disabled admin for ${email}`);
+    return res.status(403).json({ error: 'This photographer account is disabled' });
   }
 
-  // This is the photographer dashboard, not PicPeak's super-admin surface.
-  if (!admin.role_name || admin.role_name === 'super_admin') {
+  // Photographers live in Supabase (shared with the Epix mobile apps) and do
+  // not have a separate PicPeak/docker account. Provision the PicPeak admin row
+  // on first sign-in so one Supabase login opens the dashboard.
+  let admin = existing;
+  if (!admin) {
+    const role = await db('roles').where({ name: 'admin' }).first('id', 'name', 'display_name');
+    const bcrypt = require('bcrypt');
+    const crypto = require('crypto');
+    const randomHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+    const now = new Date();
+    const inserted = await db('admin_users')
+      .insert({
+        username: email,
+        email,
+        password_hash: randomHash,
+        is_active: true,
+        must_change_password: false,
+        role_id: role?.id ?? null,
+        auth_provider: 'supabase',
+        external_issuer: SUPABASE_URL,
+        external_subject: userId,
+        created_at: now,
+        updated_at: now
+      })
+      .returning('id');
+    const insertedId = typeof inserted?.[0] === 'object' ? inserted[0].id : inserted?.[0];
+    admin = await db('admin_users')
+      .leftJoin('roles', 'roles.id', 'admin_users.role_id')
+      .where('admin_users.id', insertedId)
+      .first(
+        'admin_users.id',
+        'admin_users.username',
+        'admin_users.email',
+        'admin_users.must_change_password',
+        'admin_users.is_active',
+        'admin_users.two_factor_enabled',
+        'roles.name as role_name',
+        'roles.display_name as role_display_name'
+      );
+    logger.info(`[epix] login-exchange: provisioned dashboard account for ${email}`);
+  }
+
+  if (!admin) {
+    logger.warn(`[epix] login-exchange: could not resolve PicPeak admin for ${email}`);
+    return res.status(403).json({ error: 'Unable to prepare dashboard account' });
+  }
+
+  // Any PicPeak role may enter the dashboard through the shared Supabase
+  // login, including super_admin: one credential, one surface.
+  if (!admin.role_name) {
     return res.status(403).json({ error: 'Photographer access required' });
   }
 

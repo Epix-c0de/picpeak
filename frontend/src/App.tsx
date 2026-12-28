@@ -120,6 +120,7 @@ import {
   SupportPage,
 } from './epix';
 import EpixAuthRequire from './epix/components/EpixAuthRequire';
+import { MyStoragePage } from './pages/admin/MyStoragePage';
 import { ClientsLayout } from './components/admin/ClientsLayout';
 import { AccountingLayout, AccountingIndex } from './components/admin/AccountingLayout';
 import { AccountingInboxPage } from './pages/admin/accounting/AccountingInboxPage';
@@ -523,6 +524,10 @@ const router = createBrowserRouter(
         </Route>
 
         <Route path="settings" element={<SettingsRoute />} />
+
+        {/* Photographer "My Storage" quota view. The superadmin storage console
+            lives in the super-admin dashboard, not in this shell. */}
+        <Route path="storage" element={<MyStoragePage />} />
         <Route path="webhooks/:id/deliveries" element={<WebhookDeliveriesPage />} />
 
         {/* Navigation cleanup — Archives, Messages, PicTransfer,

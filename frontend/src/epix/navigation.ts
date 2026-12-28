@@ -7,8 +7,8 @@
  * NOT live here — they are tabs inside PicPeak's main Settings page
  * (features/settings/settingsNav.tsx).
  *
- * Epix-only pages render INSIDE PicPeak's AdminLayout via /admin/epix/*
- * routes, sharing the PicPeak admin session (one dashboard, one login).
+ * Epix-only pages render INSIDE PicPeak's AdminLayout via /admin/* routes,
+ * sharing the PicPeak admin session (one dashboard, one login).
  */
 
 import {
@@ -18,6 +18,7 @@ import {
   MessageSquare,
   Bell,
   Headphones,
+  HardDrive,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -25,6 +26,8 @@ export type EpixNavItem = {
   label: string;
   href: string;
   icon: LucideIcon;
+  /** Only render for super_admin roles (the route is also guarded). */
+  superAdminOnly?: boolean;
 };
 
 export const epixNavigationItems: EpixNavItem[] = [
@@ -34,6 +37,7 @@ export const epixNavigationItems: EpixNavItem[] = [
   { label: 'Support', href: '/admin/epix/support', icon: Headphones },
   { label: 'Inbox', href: '/admin/epix/inbox', icon: MessageSquare },
   { label: 'Notifications', href: '/admin/epix/notifications', icon: Bell },
+  { label: 'My Storage', href: '/admin/storage', icon: HardDrive },
 ];
 
 /**

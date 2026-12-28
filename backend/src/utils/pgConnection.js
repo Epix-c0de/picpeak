@@ -97,6 +97,25 @@ function pgTlsNotice(ssl) {
   return ssl.ca ? null : PG_TLS_GUIDANCE;
 }
 
+// Optional PostgreSQL schema for every unqualified table name. A dedicated
+// schema keeps PicPeak out of `public` when it shares a database with other
+// applications (DB_SCHEMA=picpeak, with DB_SEARCH_PATH appending `public` for
+// extensions such as gen_random_uuid when needed).
+function pgSearchPathFromEnv(env = process.env) {
+  const schema = (env.DB_SCHEMA || '').trim();
+  if (!schema) return undefined;
+  if (!/^[a-z_][a-z0-9_]{0,62}$/i.test(schema)) {
+    throw new Error('DB_SCHEMA must be a single PostgreSQL identifier (letters, digits, underscore)');
+  }
+  const extra = (env.DB_SEARCH_PATH || '').split(',').map((part) => part.trim()).filter(Boolean);
+  for (const name of extra) {
+    if (!/^[a-z_][a-z0-9_]{0,62}$/i.test(name)) {
+      throw new Error('DB_SEARCH_PATH must be a comma-separated list of PostgreSQL identifiers');
+    }
+  }
+  return [schema, ...extra.filter((name) => name !== schema)].join(',');
+}
+
 function pgConnectionFromEnv() {
   const ssl = pgSslFromEnv();
   const notice = pgTlsNotice(ssl);
@@ -114,4 +133,4 @@ function pgConnectionFromEnv() {
   };
 }
 
-module.exports = { pgConnectionFromEnv, pgSslFromEnv, pgTlsNotice, checkPgServerIdentity, PG_TLS_GUIDANCE };
+module.exports = { pgConnectionFromEnv, pgSslFromEnv, pgTlsNotice, checkPgServerIdentity, pgSearchPathFromEnv, PG_TLS_GUIDANCE };

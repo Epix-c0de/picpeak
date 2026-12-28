@@ -648,6 +648,7 @@ async function handleAdminPhotoUpload(req, res) {
         }
         logger.error(`Error queuing file ${file.originalname}:`, err);
         errors.push({ filename: file.originalname, error: err.message,
+          ...(err.code === 'STORAGE_QUOTA_EXCEEDED' ? { code: err.code, storage: err.details || undefined } : {}),
           ...require('../services/imageResourcePolicy').describe(err) });
       } finally {
         releaseClaim?.();

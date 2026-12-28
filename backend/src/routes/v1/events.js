@@ -999,6 +999,9 @@ async function handleV1PhotoUpload(req, res) {
     // thumbnail), is a refusal of the file, not a server fault (issue 2395).
     const limitRefusal = require('../../services/imageResourcePolicy').uploadRefusal(error);
     if (limitRefusal) return res.status(limitRefusal.status).json(limitRefusal.body);
+    if (error.code === 'STORAGE_QUOTA_EXCEEDED') {
+      return res.status(413).json({ error: error.message, code: error.code, details: error.details || undefined });
+    }
     res.status(500).json({ error: 'Failed to upload photo' });
   } finally {
     releaseClaim?.();
